@@ -43,9 +43,9 @@ services:
       - key: NODE_VERSION
         value: '20'
       - key: VITE_SUPABASE_URL
-        value: https://znfwcohrpkiccibqcfpn.supabase.co
+        value: https://peppovvnequoeocnfpuw.supabase.co
       - key: VITE_SUPABASE_ANON_KEY
-        sync: false
+        value: sb_publishable_WtSA-Ty0v_W9r0o6DSzQ8A_Z5sAliWS
       - key: VITE_MATTERPORT_SDK_KEY
         sync: false
       - key: VITE_NAVME_STANDALONE
