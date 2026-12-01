@@ -7,15 +7,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "concurrently -k -n dashboard,2d,3d -c blue,magenta,cyan \"vite\" \"npm run dev:2d\" \"npm run dev:3dview\"",
+    "dev": "vite",
     "dev:dashboard": "vite",
-    "dev:2d": "npm run dev --prefix mini3d-2d",
-    "dev:3dview": "npm run dev --prefix Tacoma_4926_3D_wayfinder",
     "dev:matterpak": "vite --config matterpak-twin/vite.config.js",
-    "ensure:subdeps": "npm ci --prefix mini3d-2d && npm ci --prefix Tacoma_4926_3D_wayfinder",
-    "build": "npm run ensure:subdeps && vite build && npm run build:2d && npm run build:3dview",
-    "build:2d": "npm run build --prefix mini3d-2d",
-    "build:3dview": "npm run build --prefix Tacoma_4926_3D_wayfinder",
+    "build": "vite build",
     "preview": "vite preview",
     "test": "node --test \"tests/**/*.test.mjs\""
   },

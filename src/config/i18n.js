@@ -381,8 +381,6 @@ export const STRINGS = {
   'accessControl.detail.configureFeatureAccess': { en: 'Configure feature access for this tenant' },
   'accessControl.detail.enabledCount': { en: '{enabled} of {total} enabled' },
   'accessControl.detail.loginToProject': { en: 'Login to project' },
-  'accessControl.detail.editIn2d': { en: 'Edit in 2D' },
-  'accessControl.detail.viewIn3d': { en: 'View in 3D' },
   'accessControl.detail.editTenantLogin': { en: 'Edit tenant login' },
   'accessControl.detail.deleteTenant': { en: 'Delete tenant' },
   'accessControl.toast.mapCodeCopied': { en: 'Map code copied' },

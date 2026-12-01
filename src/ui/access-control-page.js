@@ -47,7 +47,6 @@ import {
   iconMoon,
   iconArrowLeft,
   iconEditor3d,
-  iconFloorPlan,
   iconChevronRight,
   iconSearch,
   iconUsers,
@@ -1191,30 +1190,6 @@ export function initAccessControlPage(container) {
     window.location.href = '/';
   }
 
-  async function launch2dEditor(login) {
-    if (!(await confirmProductionProject(login.environment))) return;
-    const poiType = String(login.poi_type ?? '').trim();
-    if (!poiType) {
-      showToast(t('accessControl.toast.missingPoiType'), 'error');
-      return;
-    }
-    const url = new URL('/2d/', window.location.origin);
-    url.searchParams.set('poi_type', poiType);
-    window.location.href = url.toString();
-  }
-
-  async function launch3dWayfinder(login) {
-    if (!(await confirmProductionProject(login.environment))) return;
-    const poiType = String(login.poi_type ?? '').trim();
-    if (!poiType) {
-      showToast(t('accessControl.toast.missingPoiType'), 'error');
-      return;
-    }
-    const url = new URL('/3d-view/', window.location.origin);
-    url.searchParams.set('poi_type', poiType);
-    window.location.href = url.toString();
-  }
-
   let selectedEnvironment = 'production';
   const environmentNames = { production: 'Production', testing: 'Dev', poc: 'POC' };
   function renderOverview() {
@@ -1377,14 +1352,6 @@ export function initAccessControlPage(container) {
           <span class="access-icon-slot" aria-hidden="true">${iconEditor3d()}</span>
           <span>${t('accessControl.detail.loginToProject')}</span>
         </button>
-        <button type="button" class="access-action-btn btn-ripple-host" id="access-open-2d-editor">
-          <span class="access-icon-slot" aria-hidden="true">${iconFloorPlan()}</span>
-          <span>${t('accessControl.detail.editIn2d')}</span>
-        </button>
-        <button type="button" class="access-action-btn btn-ripple-host" id="access-open-3d-wayfinder">
-          <span class="access-icon-slot" aria-hidden="true">${iconEditor3d()}</span>
-          <span>${t('accessControl.detail.viewIn3d')}</span>
-        </button>
         <button type="button" class="access-action-btn btn-ripple-host" id="access-edit-project">
           <span class="access-icon-slot" aria-hidden="true">${iconEdit()}</span>
           <span>${t('accessControl.detail.editTenantLogin')}</span>
@@ -1412,14 +1379,6 @@ export function initAccessControlPage(container) {
       if (activeLogin) launchProjectEditor(activeLogin);
     });
 
-    detailHero.querySelector('#access-open-2d-editor')?.addEventListener('click', () => {
-      if (activeLogin) launch2dEditor(activeLogin);
-    });
-
-    detailHero.querySelector('#access-open-3d-wayfinder')?.addEventListener('click', () => {
-      if (activeLogin) launch3dWayfinder(activeLogin);
-    });
-
     detailHero.querySelector('#access-edit-project')?.addEventListener('click', () => {
       if (activeLogin) openProjectDialog(activeLogin);
     });
@@ -1445,7 +1404,7 @@ export function initAccessControlPage(container) {
           password: creds.password,
           poiType: activeLogin.poi_type,
         });
-        await deleteProjectLogin(activeLogin.id);
+        await deleteProjectLogin(activeLogin.id, creds);
         logUserActivity({
           action: 'deleted',
           entityType: 'tenant',
@@ -1595,7 +1554,8 @@ export function initAccessControlPage(container) {
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (save.disabled) return;
-        if (!adminCreds()) { showLogin(); return; }
+        const creds = adminCreds();
+        if (!creds) { showLogin(); return; }
         const environment = select.value;
         save.disabled = true;
         select.disabled = true;
@@ -1605,7 +1565,7 @@ export function initAccessControlPage(container) {
             return;
           }
           status.textContent = 'Saving…';
-          await updateProjectLogin(login.id, { environment });
+          await updateProjectLogin(login.id, { environment }, creds);
           login.environment = environment;
           const badge = form.closest('article').querySelector('.access-environment-badge');
           badge.dataset.environment = environment;
@@ -3176,9 +3136,9 @@ export function initAccessControlPage(container) {
 
     try {
       if (editingLoginId) {
-        await updateProjectLogin(editingLoginId, payload);
+        await updateProjectLogin(editingLoginId, payload, creds);
       } else {
-        const savedLogin = await insertProjectLogin(payload);
+        const savedLogin = await insertProjectLogin(payload, creds);
         const loginRow = Array.isArray(savedLogin) ? savedLogin[0] : savedLogin;
         await upsertProjectFeaturesAdmin({
           email: creds.email,

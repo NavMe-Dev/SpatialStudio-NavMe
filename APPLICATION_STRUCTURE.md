@@ -22,8 +22,6 @@ supabase/
 └── functions/                          Edge functions for partner/API integrations
 
 server/                                 Server-side helpers and integration proxies
-mini3d-2d/                              Companion 2D map application
-Tacoma_4926_3D_wayfinder/                Companion 3D wayfinding viewer
 ```
 
 ### Main code areas
@@ -134,7 +132,7 @@ The actual map provider depends on the project's configured media and map settin
 - **MultiSet:** project map authentication and map/mesh assets.
 - **Matterport:** project showcase and model data when configured for a project.
 - **Translation and integrations:** client services plus configured proxy paths and Supabase Edge Functions for selected Matterport, MultiSet, and partner API operations.
-- **Companion viewers:** the 2D map app and 3D wayfinding viewer are separate Vite applications in the repository and have their own package manifests.
+- **Dashboard:** the repository builds and serves the main NavMe Spatial Studio dashboard; standalone 2D and 3D companion viewers are not included.
 
 For table relationships and database-level flows, see [DATABASE_FLOW.md](./DATABASE_FLOW.md) and [SUPABASE_SCHEMA.md](./SUPABASE_SCHEMA.md).
 

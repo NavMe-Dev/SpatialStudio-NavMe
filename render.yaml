@@ -3,15 +3,9 @@ services:
   - type: web
     name: navme-dashboard
     runtime: static
-    buildCommand: npm ci && cd mini3d-2d && npm ci && cd ../Tacoma_4926_3D_wayfinder && npm ci && cd .. && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     routes:
-      - type: rewrite
-        source: /2d
-        destination: /2d/index.html
-      - type: rewrite
-        source: /3d-view
-        destination: /3d-view/index.html
       - type: rewrite
         source: /access
         destination: /index.html

@@ -1136,11 +1136,14 @@ export async function upsertTenantLanguageAdmin({ email, password, poiType, lang
   return Array.isArray(row) ? row[0] : row;
 }
 
-export async function insertProjectLogin(body) {
+export async function insertProjectLogin(body, adminCredentials = {}) {
   const email = String(body.email ?? '').trim();
   const poiType = String(body.poi_type ?? '').trim();
+  const adminEmail = String(adminCredentials.email ?? '').trim();
+  const adminPassword = String(adminCredentials.password ?? '');
   if (!email) throw new Error('Tenant login email is required');
   if (!poiType) throw new Error('Project name (poi_type) is required');
+  if (!adminEmail || !adminPassword) throw new Error('Superadmin credentials are required.');
 
   const emailClash = await findProjectLoginEmailConflict(email);
   if (emailClash) {
@@ -1148,14 +1151,16 @@ export async function insertProjectLogin(body) {
   }
 
   try {
-    return await mutate('POST', 'navme_logins', {
-      email,
-      password: String(body.password ?? ''),
-      poi_type: poiType,
-      environment: validateProjectEnvironment(body.environment ?? 'poc'),
-      map_code: String(body.map_code ?? '').trim(),
-      client_id: String(body.client_id ?? '').trim(),
-      client_secret: String(body.client_secret ?? '').trim(),
+    return await callRpc('admin_create_project_login', {
+      p_admin_email: adminEmail,
+      p_admin_password: adminPassword,
+      p_email: email,
+      p_password: String(body.password ?? ''),
+      p_poi_type: poiType,
+      p_environment: validateProjectEnvironment(body.environment ?? 'poc'),
+      p_map_code: String(body.map_code ?? '').trim(),
+      p_client_id: String(body.client_id ?? '').trim(),
+      p_client_secret: String(body.client_secret ?? '').trim(),
     });
   } catch (err) {
     throw remapLoginMutationError(err, email);
@@ -1210,9 +1215,12 @@ function remapLoginMutationError(err, email) {
   return err instanceof Error ? err : new Error(msg);
 }
 
-export async function updateProjectLogin(id, data) {
+export async function updateProjectLogin(id, data, adminCredentials = {}) {
   const loginId = String(id ?? '').trim();
+  const adminEmail = String(adminCredentials.email ?? '').trim();
+  const adminPassword = String(adminCredentials.password ?? '');
   if (!loginId) throw new Error('Missing tenant login id');
+  if (!adminEmail || !adminPassword) throw new Error('Superadmin credentials are required.');
 
   const existingRows = await query(`navme_logins?select=*&id=eq.${encodeURIComponent(loginId)}&limit=1`);
   const existing = Array.isArray(existingRows) ? existingRows[0] : null;
@@ -1269,7 +1277,12 @@ export async function updateProjectLogin(id, data) {
   }
 
   try {
-    const rows = await mutate('PATCH', `navme_logins?id=eq.${encodeURIComponent(loginId)}`, patch);
+    const rows = await callRpc('admin_update_project_login', {
+      p_admin_email: adminEmail,
+      p_admin_password: adminPassword,
+      p_id: loginId,
+      p_patch: patch,
+    });
     if (warning) {
       const err = new Error(warning);
       err.name = 'LoginEmailKeptError';
@@ -1280,27 +1293,19 @@ export async function updateProjectLogin(id, data) {
     return rows;
   } catch (err) {
     if (err?.name === 'LoginEmailKeptError') throw err;
-    // Last resort: if email in patch still 409s, retry without email.
-    const msg = String(err?.message ?? err ?? '');
-    if (patch.email && (msg.includes('409') || msg.includes('23505') || /duplicate key|unique constraint/i.test(msg))) {
-      const { email: _drop, ...rest } = patch;
-      if (Object.keys(rest).length) {
-        const rows = await mutate('PATCH', `navme_logins?id=eq.${encodeURIComponent(loginId)}`, rest);
-        const kept = new Error(
-          `Email "${patch.email}" is already taken. Other fields were saved; email left as "${existing.email}".`,
-        );
-        kept.name = 'LoginEmailKeptError';
-        kept.saved = true;
-        kept.rows = rows;
-        throw kept;
-      }
-    }
     throw remapLoginMutationError(err, patch.email || existing.email);
   }
 }
 
-export async function deleteProjectLogin(id) {
-  return mutate('DELETE', `navme_logins?id=eq.${id}`);
+export async function deleteProjectLogin(id, adminCredentials = {}) {
+  const adminEmail = String(adminCredentials.email ?? '').trim();
+  const adminPassword = String(adminCredentials.password ?? '');
+  if (!adminEmail || !adminPassword) throw new Error('Superadmin credentials are required.');
+  return callRpc('admin_delete_project_login', {
+    p_admin_email: adminEmail,
+    p_admin_password: adminPassword,
+    p_id: String(id ?? '').trim(),
+  });
 }
 
 /**

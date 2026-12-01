@@ -259,14 +259,6 @@ export default defineConfig({
     strictPort: true,
     https: false,
     proxy: {
-      '/2d': {
-        target: 'http://127.0.0.1:5173',
-        changeOrigin: true,
-      },
-      '/3d-view': {
-        target: 'http://127.0.0.1:5174',
-        changeOrigin: true,
-      },
       '/api/multiset': {
         target: 'https://api.multiset.ai',
         changeOrigin: true,
