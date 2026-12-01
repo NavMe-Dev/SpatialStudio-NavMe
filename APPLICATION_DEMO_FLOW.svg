@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1400" viewBox="0 0 1600 1400" role="img" aria-labelledby="title description">
+  <title id="title">NavMe Spatial Studio production and demo workflow</title>
+  <desc id="description">Shows the optional local demo branch and the existing Supabase-backed production branch. Demo state is temporary and isolated from Supabase.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-demo" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f855a"/>
+    </marker>
+    <marker id="arrow-prod" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4263eb"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #182238; }
+      .title { font-size: 30px; font-weight: 700; }
+      .subtitle { font-size: 15px; fill: #5b667a; }
+      .heading { font-size: 16px; font-weight: 700; }
+      .label { font-size: 14px; fill: #4b5568; }
+      .small { font-size: 13px; fill: #5b667a; }
+      .node { fill: #ffffff; stroke: #cbd5e1; stroke-width: 2; }
+      .decision { fill: #fff8e6; stroke: #d49b20; stroke-width: 2; }
+      .demo { fill: #effaf2; stroke: #2f855a; stroke-width: 2; }
+      .prod { fill: #eef3ff; stroke: #4263eb; stroke-width: 2; }
+      .system { fill: #effaf8; stroke: #2a9d8f; stroke-width: 2; }
+      .panel { fill: #f8fafc; stroke: #d8e0ea; stroke-width: 1.5; }
+      .edge { fill: none; stroke: #64748b; stroke-width: 2.2; marker-end: url(#arrow); }
+      .edge-demo { fill: none; stroke: #2f855a; stroke-width: 2.4; marker-end: url(#arrow-demo); }
+      .edge-prod { fill: none; stroke: #4263eb; stroke-width: 2.4; marker-end: url(#arrow-prod); }
+      .edge-dash { fill: none; stroke: #2f855a; stroke-width: 2; stroke-dasharray: 7 6; marker-end: url(#arrow-demo); }
+      .edge-label { font-size: 13px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1400" fill="#f4f7fb"/>
+  <text x="800" y="48" text-anchor="middle" class="title">NavMe Spatial Studio — Demo Feature Workflow</text>
+  <text x="800" y="76" text-anchor="middle" class="subtitle">Optional local preview branch alongside the unchanged production workflow</text>
+
+  <g aria-label="Shared application entry">
+    <rect x="660" y="105" width="280" height="58" rx="14" class="node"/>
+    <text x="800" y="140" text-anchor="middle" class="heading">index.html</text>
+    <path d="M800 163 V195" class="edge"/>
+    <rect x="650" y="195" width="300" height="62" rx="14" class="prod"/>
+    <text x="800" y="222" text-anchor="middle" class="heading">src/main.js</text>
+    <text x="800" y="243" text-anchor="middle" class="small">SPA bootstrap and route selection</text>
+    <path d="M800 257 V285" class="edge"/>
+    <rect x="650" y="285" width="300" height="60" rx="14" class="node"/>
+    <text x="800" y="321" text-anchor="middle" class="heading">Shared sign-in page</text>
+    <path d="M800 345 V375" class="edge"/>
+    <polygon points="800,375 940,425 800,475 660,425" class="decision"/>
+    <text x="800" y="418" text-anchor="middle" class="heading">Demo flag enabled</text>
+    <text x="800" y="439" text-anchor="middle" class="small">and demo credentials match?</text>
+  </g>
+
+  <g aria-label="Local demo workflow">
+    <path d="M660 425 H420 V505" class="edge-demo"/>
+    <text x="462" y="412" text-anchor="middle" class="edge-label" fill="#2f855a">Yes</text>
+    <rect x="180" y="505" width="480" height="68" rx="14" class="demo"/>
+    <text x="420" y="533" text-anchor="middle" class="heading">Local credential check</text>
+    <text x="420" y="555" text-anchor="middle" class="small">src/config/demo-logins.js · no network request</text>
+
+    <path d="M420 573 V605" class="edge-demo"/>
+    <rect x="180" y="605" width="480" height="68" rx="14" class="demo"/>
+    <text x="420" y="633" text-anchor="middle" class="heading">Store demo identity only</text>
+    <text x="420" y="655" text-anchor="middle" class="small">role · email · display name in sessionStorage</text>
+
+    <path d="M420 673 V705" class="edge-demo"/>
+    <rect x="180" y="705" width="480" height="68" rx="14" class="demo"/>
+    <text x="420" y="733" text-anchor="middle" class="heading">Navigate to /demo</text>
+    <text x="420" y="755" text-anchor="middle" class="small">Route guard requires flag and valid demo session</text>
+
+    <path d="M420 773 V805" class="edge-demo"/>
+    <polygon points="420,805 550,855 420,905 290,855" class="decision"/>
+    <text x="420" y="850" text-anchor="middle" class="heading">Demo role?</text>
+    <text x="420" y="871" text-anchor="middle" class="small">separate workspace UI</text>
+
+    <path d="M330 884 V930 H285 V950" class="edge-demo"/>
+    <text x="250" y="922" text-anchor="middle" class="edge-label" fill="#2f855a">superadmin</text>
+    <rect x="80" y="950" width="410" height="84" rx="14" class="demo"/>
+    <text x="285" y="982" text-anchor="middle" class="heading">Super Admin demo workspace</text>
+    <text x="285" y="1006" text-anchor="middle" class="small">projects · users · assignments · permissions · audit</text>
+
+    <path d="M510 884 V930 H700 V950" class="edge-demo"/>
+    <text x="650" y="922" text-anchor="middle" class="edge-label" fill="#2f855a">developer</text>
+    <rect x="500" y="950" width="400" height="84" rx="14" class="demo"/>
+    <text x="700" y="982" text-anchor="middle" class="heading">Project User demo workspace</text>
+    <text x="700" y="1006" text-anchor="middle" class="small">five sample projects · schedule · personal activity</text>
+
+    <path d="M285 1034 V1070 H490 V1090" class="edge-demo"/>
+    <path d="M700 1034 V1070 H490 V1090" class="edge-demo"/>
+    <rect x="250" y="1090" width="480" height="70" rx="14" class="demo"/>
+    <text x="490" y="1119" text-anchor="middle" class="heading">Demo action handlers</text>
+    <text x="490" y="1142" text-anchor="middle" class="small">invites · project creation · assignment · permissions</text>
+
+    <path d="M490 1160 V1190" class="edge-demo"/>
+    <rect x="250" y="1190" width="480" height="70" rx="14" class="demo"/>
+    <text x="490" y="1219" text-anchor="middle" class="heading">In-memory sample state</text>
+    <text x="490" y="1242" text-anchor="middle" class="small">render updates + toast · refresh restores initial data</text>
+
+    <rect x="65" y="605" width="95" height="168" rx="12" class="panel"/>
+    <text x="112" y="638" text-anchor="middle" class="small">Session</text>
+    <text x="112" y="660" text-anchor="middle" class="small">identity</text>
+    <text x="112" y="696" text-anchor="middle" class="small">No</text>
+    <text x="112" y="716" text-anchor="middle" class="small">password</text>
+    <text x="112" y="738" text-anchor="middle" class="small">stored</text>
+    <path d="M180 638 H160" class="edge-dash"/>
+
+    <rect x="65" y="1285" width="835" height="58" rx="12" class="panel"/>
+    <text x="482" y="1320" text-anchor="middle" class="label">Demo branch is isolated: no Supabase, Storage, Realtime, or production project writes.</text>
+  </g>
+
+  <g aria-label="Production workflow">
+    <path d="M940 425 H1180 V505" class="edge-prod"/>
+    <text x="1095" y="412" text-anchor="middle" class="edge-label" fill="#4263eb">No / normal credentials</text>
+    <rect x="950" y="505" width="460" height="68" rx="14" class="prod"/>
+    <text x="1180" y="533" text-anchor="middle" class="heading">Existing production authentication</text>
+    <text x="1180" y="555" text-anchor="middle" class="small">Supabase account RPC · legacy login fallback</text>
+
+    <path d="M1180 573 V605" class="edge-prod"/>
+    <rect x="950" y="605" width="460" height="74" rx="14" class="prod"/>
+    <text x="1180" y="634" text-anchor="middle" class="heading">Resolve production role</text>
+    <text x="1180" y="657" text-anchor="middle" class="small">Super Admin → /access · project roles → editor</text>
+
+    <path d="M1180 679 V715" class="edge-prod"/>
+    <rect x="950" y="715" width="460" height="80" rx="14" class="system"/>
+    <text x="1180" y="747" text-anchor="middle" class="heading">Existing production application</text>
+    <text x="1180" y="772" text-anchor="middle" class="small">Supabase data · MultiSet · configured map providers</text>
+
+    <rect x="950" y="835" width="460" height="150" rx="16" class="panel"/>
+    <text x="1180" y="872" text-anchor="middle" class="heading">Demo feature flag</text>
+    <text x="1180" y="904" text-anchor="middle" class="label">VITE_ENABLE_DEMO_LOGIN</text>
+    <text x="1180" y="936" text-anchor="middle" class="small">.env.example defaults to false</text>
+    <text x="1180" y="961" text-anchor="middle" class="small">Enable only for a local/private preview</text>
+
+    <rect x="950" y="1030" width="460" height="145" rx="16" class="panel"/>
+    <text x="1180" y="1067" text-anchor="middle" class="heading">Production behavior is unchanged</text>
+    <text x="1180" y="1099" text-anchor="middle" class="small">Demo auth runs before the existing auth call.</text>
+    <text x="1180" y="1124" text-anchor="middle" class="small">Non-demo credentials continue through normal auth.</text>
+    <text x="1180" y="1149" text-anchor="middle" class="small">The demo dashboard imports no Supabase service.</text>
+  </g>
+
+  <text x="800" y="1374" text-anchor="middle" class="small">Green: local demo · Blue: existing production path · Gold: routing decision</text>
+</svg>

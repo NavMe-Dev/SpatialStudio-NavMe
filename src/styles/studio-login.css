@@ -1,0 +1,200 @@
+/* Editor sign-in */
+#form-overlay.studio-login {
+  --login-surface: #fff;
+  --login-backdrop: #eaf1fb;
+  --login-wash: #eef4fcdd;
+  --login-ink: #14243b;
+  --login-muted: #52637b;
+  --login-input: #f7faff;
+  --login-border: #cbd6e5;
+  --login-focus: #2563eb;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  padding: 0 !important;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 35%, transparent, var(--login-backdrop) 88%), linear-gradient(var(--login-wash), var(--login-wash)), url('/login-indoor-nav-bg.png') center / cover no-repeat var(--login-backdrop) !important;
+}
+
+html[data-theme='dark'] #form-overlay.studio-login {
+  --login-surface: #111722;
+  --login-backdrop: #0a1320;
+  --login-wash: #0a1320f5;
+  --login-ink: #f3f7ff;
+  --login-muted: #afbed4;
+  --login-input: #1b2535;
+  --login-border: #43516a;
+  --login-focus: #91baff;
+}
+
+.studio-login-panel {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  align-items: center;
+  width: 100%;
+  min-height: 100%;
+  padding: clamp(18px, 3vw, 36px);
+}
+
+.studio-login-options {
+  display: flex;
+  justify-self: end;
+  align-items: center;
+  gap: 10px;
+}
+
+#form-overlay.studio-login :is(.form-language-select, .theme-toggle--floating) {
+  position: static !important;
+  transform: none !important;
+  margin: 0 !important;
+  color: var(--login-ink) !important;
+  border: 1px solid var(--login-border) !important;
+  background: var(--login-input) !important;
+  box-shadow: none !important;
+}
+
+#form-overlay.studio-login .form-card {
+  box-sizing: border-box;
+  width: min(100%, 460px) !important;
+  max-width: none !important;
+  margin: clamp(22px, 5vh, 48px) 0 !important;
+  padding: clamp(22px, 5vw, 40px) !important;
+  text-align: start;
+  color: var(--login-ink);
+  background: var(--login-surface) !important;
+  border: 1px solid var(--login-border) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 22px 64px #081a3330 !important;
+  backdrop-filter: none !important;
+}
+
+#form-overlay.studio-login .form-card::before,
+#form-overlay.studio-login .form-card::after {
+  content: none;
+}
+
+#form-overlay.studio-login .form-brand {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 18px;
+}
+
+.studio-login-logo {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
+#form-overlay.studio-login .form-brand-title {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 30px) !important;
+  line-height: 1.12;
+  letter-spacing: -.04em;
+  color: var(--login-ink) !important;
+  -webkit-text-fill-color: var(--login-ink) !important;
+}
+
+#form-overlay.studio-login .subtitle {
+  margin: 10px 0 26px;
+  color: var(--login-muted) !important;
+}
+
+#form-overlay.studio-login .form-group label {
+  color: var(--login-ink) !important;
+}
+
+#form-overlay.studio-login .form-group input {
+  min-height: 48px;
+  color: var(--login-ink) !important;
+  background: var(--login-input) !important;
+  border: 1px solid var(--login-border) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+#form-overlay.studio-login .password-toggle {
+  color: var(--login-muted) !important;
+}
+
+#form-overlay.studio-login .btn-start {
+  min-height: 48px;
+  width: 100%;
+  margin-top: 8px;
+  border: 0 !important;
+  border-radius: 9px !important;
+  background: #1957d2 !important;
+  box-shadow: none !important;
+  color: #fff !important;
+}
+
+#form-overlay.studio-login .btn-start:hover:not(:disabled) {
+  background: #1247b2 !important;
+}
+
+#form-overlay.studio-login :is(input, button, select, a):focus-visible {
+  outline: 2px solid var(--login-focus) !important;
+  outline-offset: 3px;
+}
+
+.studio-login-site {
+  color: var(--login-muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 13px;
+}
+
+#form-overlay.studio-login .demo-login-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--login-border);
+}
+
+#form-overlay.studio-login .demo-login-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--login-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+#form-overlay.studio-login .demo-login-heading small {
+  color: var(--login-muted);
+  font-weight: 500;
+}
+
+#form-overlay.studio-login .demo-login-list {
+  display: grid;
+  gap: 8px;
+}
+
+#form-overlay.studio-login .demo-login-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 12px;
+  text-align: left;
+  color: var(--login-ink);
+  background: var(--login-input);
+  border: 1px solid var(--login-border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+#form-overlay.studio-login .demo-login-account span {
+  display: grid;
+  gap: 2px;
+}
+
+#form-overlay.studio-login .demo-login-account strong {
+  font-size: 13px;
+}
+
+#form-overlay.studio-login .demo-login-account small {
+  color: var(--login-muted);
+  font-size: 12px;
+}
