@@ -16,8 +16,11 @@ import { MATTERPORT_MIME } from './matterport-url.js';
 import { NAVMESH_MIME } from '../utils/media-files.js';
 import { validateProjectEnvironment, projectEnvironment } from '../config/project-environment.js';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? '';
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? '';
+const DEFAULT_SUPABASE_URL = 'https://peppovvnequoeocnfpuw.supabase.co';
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_WtSA-Ty0v_W9r0o6DSzQ8A_Z5sAliWS';
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim() || DEFAULT_SUPABASE_URL;
+const SUPABASE_ANON_KEY =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim() || DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
 export function getSupabaseUrl() {
   return SUPABASE_URL;
