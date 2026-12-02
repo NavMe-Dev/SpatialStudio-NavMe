@@ -50,7 +50,7 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
         snapshot boolean,
         whatsapp boolean,
         feedback boolean,
-        languages boolean,
+        languages jsonb DEFAULT 'false'::jsonb,
         fps_display boolean,
         localization_display boolean,
         navme_robo_companion boolean,
@@ -59,9 +59,11 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
         guided_tours boolean,
         matterport_navigation boolean DEFAULT false,
         companion_model text DEFAULT 'guidebot',
-        walkthrough_mode text DEFAULT 'walkthrough_first',
+        walkthrough_mode boolean DEFAULT false,
         updated_at timestamptz DEFAULT now()
       );
+      INSERT INTO public.navme_project_features (poi_type, walkthrough_mode)
+      VALUES ('Legacy project', false);
       CREATE TABLE public.navme_tenant_languages (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         poi_type text NOT NULL,
@@ -87,6 +89,17 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
         'utf8',
       ),
     );
+    await db.exec(
+      await readFile(
+        new URL('../supabase/migrations/20261202120000_fix_project_feature_column_types.sql', import.meta.url),
+        'utf8',
+      ),
+    );
+    const migratedFeature = await db.query(
+      `SELECT walkthrough_mode FROM public.navme_project_features WHERE poi_type = $1`,
+      ['Legacy project'],
+    );
+    assert.equal(migratedFeature.rows[0].walkthrough_mode, 'ar_first');
 
     const auth = await db.query(
       `SELECT is_superadmin FROM public.authenticate_navme_account($1, $2)`,
@@ -143,10 +156,26 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
     assert.deepEqual(legacyAuth.rows[0], { email: 'tenant-updated@example.com', poi_type: 'Tenant' });
 
     const feature = await db.query(
-      `SELECT login_id::text FROM public.admin_upsert_project_features($1, $2, $3, $4)`,
+      `SELECT login_id::text, languages, walkthrough_mode
+       FROM public.admin_upsert_project_features($1, $2, $3, $4)`,
       ['superadmin@navme.space', 'test-admin-password', 'Tenant', loginId],
     );
     assert.equal(feature.rows[0].login_id, loginId.toString());
+    assert.equal(feature.rows[0].languages, false);
+    assert.equal(feature.rows[0].walkthrough_mode, 'walkthrough_first');
+    const updatedFeature = await db.query(
+      `SELECT languages, walkthrough_mode
+       FROM public.admin_upsert_project_features(
+         p_email := $1,
+         p_password := $2,
+         p_poi_type := $3,
+         p_languages := $4,
+         p_walkthrough_mode := $5
+       )`,
+      ['superadmin@navme.space', 'test-admin-password', 'Tenant', true, 'hybrid'],
+    );
+    assert.equal(updatedFeature.rows[0].languages, true);
+    assert.equal(updatedFeature.rows[0].walkthrough_mode, 'hybrid');
     const languages = await db.query(
       `SELECT * FROM public.admin_init_tenant_languages($1, $2, $3)`,
       ['superadmin@navme.space', 'test-admin-password', 'Tenant'],
@@ -191,7 +220,7 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
     );
     assert.equal(deletedLogin.rows[0].deleted, true);
     await db.exec('RESET ROLE');
-    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.navme_project_features')).rows[0].n, 1);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.navme_project_features')).rows[0].n, 2);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM public.navme_tenant_languages')).rows[0].n, 0);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM public.navme_logins')).rows[0].n, 1);
   } finally {
