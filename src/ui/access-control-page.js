@@ -1190,7 +1190,7 @@ export function initAccessControlPage(container) {
     window.location.href = '/';
   }
 
-  let selectedEnvironment = 'production';
+  let selectedEnvironment = 'total';
   const environmentNames = { production: 'Production', testing: 'Dev', poc: 'POC' };
   function renderOverview() {
     const counts = Object.fromEntries(Object.keys(environmentNames).map(env => [env, logins.filter(row => projectEnvironment(row.environment) === env).length]));
@@ -2564,7 +2564,15 @@ export function initAccessControlPage(container) {
   }
 
   async function loadData() {
-    const [loginRows, featureRows] = await Promise.all([fetchProjectLogins(), fetchAllProjectFeatures()]);
+    const creds = adminCreds();
+    if (!creds) {
+      showLogin();
+      return;
+    }
+    const [loginRows, featureRows] = await Promise.all([
+      fetchProjectLogins(creds),
+      fetchAllProjectFeatures(creds),
+    ]);
     logins = loginRows;
     featuresByPoi = new Map(
       featureRows.map((row) => [String(row.poi_type ?? '').toLowerCase(), row]),
@@ -3161,6 +3169,7 @@ export function initAccessControlPage(container) {
         createdEmail: payload.email,
         poiType: payload.poi_type,
       });
+      if (!editingLoginId) selectedEnvironment = 'total';
       dialog.close();
       showToast(editingLoginId ? t('accessControl.toast.tenantUpdated') : t('accessControl.toast.tenantCreated'), 'success');
       await loadData();

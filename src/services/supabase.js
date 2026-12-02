@@ -1081,8 +1081,14 @@ export const PROJECT_FEATURE_FIELDS = [
 ];
 
 /** All project logins except the superadmin row. */
-export async function fetchProjectLogins() {
-  const rows = await query('navme_logins?select=*&order=poi_type.asc');
+export async function fetchProjectLogins(adminCredentials = {}) {
+  const email = String(adminCredentials.email ?? '').trim();
+  const password = String(adminCredentials.password ?? '');
+  if (!email || !password) throw new Error('Superadmin credentials are required.');
+  const rows = await callRpc('admin_list_project_logins', {
+    p_email: email,
+    p_password: password,
+  });
   return (Array.isArray(rows) ? rows : []).filter(
     (row) => String(row.email ?? '').trim().toLowerCase() !== 'superadmin@navme.space',
   );
@@ -1097,8 +1103,15 @@ export async function fetchProjectEnvironment(poiType) {
   return projectEnvironment(rows[0].environment);
 }
 
-export async function fetchAllProjectFeatures() {
-  return query('navme_project_features?select=*&order=poi_type.asc');
+export async function fetchAllProjectFeatures(adminCredentials = {}) {
+  const email = String(adminCredentials.email ?? '').trim();
+  const password = String(adminCredentials.password ?? '');
+  if (!email || !password) throw new Error('Superadmin credentials are required.');
+  const rows = await callRpc('admin_list_project_features', {
+    p_email: email,
+    p_password: password,
+  });
+  return Array.isArray(rows) ? rows : [];
 }
 
 /** Feature flags row for one project (`poi_type`). */
@@ -1222,8 +1235,13 @@ export async function updateProjectLogin(id, data, adminCredentials = {}) {
   if (!loginId) throw new Error('Missing tenant login id');
   if (!adminEmail || !adminPassword) throw new Error('Superadmin credentials are required.');
 
-  const existingRows = await query(`navme_logins?select=*&id=eq.${encodeURIComponent(loginId)}&limit=1`);
-  const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+  const existingRows = await callRpc('admin_list_project_logins', {
+    p_email: adminEmail,
+    p_password: adminPassword,
+  });
+  const existing = Array.isArray(existingRows)
+    ? existingRows.find((row) => String(row.id) === loginId)
+    : null;
   if (!existing) throw new Error('Tenant login not found');
 
   const patch = {};

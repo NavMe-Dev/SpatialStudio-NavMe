@@ -62,6 +62,9 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
         walkthrough_mode boolean DEFAULT false,
         updated_at timestamptz DEFAULT now()
       );
+      GRANT SELECT ON public.navme_logins, public.navme_project_features TO anon, authenticated;
+      ALTER TABLE public.navme_logins ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE public.navme_project_features ENABLE ROW LEVEL SECURITY;
       INSERT INTO public.navme_project_features (poi_type, walkthrough_mode)
       VALUES ('Legacy project', false);
       CREATE TABLE public.navme_tenant_languages (
@@ -95,6 +98,12 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
         'utf8',
       ),
     );
+    await db.exec(
+      await readFile(
+        new URL('../supabase/migrations/20261202133000_admin_project_list_rpcs.sql', import.meta.url),
+        'utf8',
+      ),
+    );
     const migratedFeature = await db.query(
       `SELECT walkthrough_mode FROM public.navme_project_features WHERE poi_type = $1`,
       ['Legacy project'],
@@ -108,6 +117,7 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
     assert.equal(auth.rows[0].is_superadmin, true);
 
     await db.exec('SET ROLE anon');
+    assert.equal((await db.query('SELECT id FROM public.navme_logins')).rows.length, 0);
     await assert.rejects(
       db.exec(`
         INSERT INTO public.navme_logins (email, password, poi_type, environment)
@@ -130,6 +140,18 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
       ],
     );
     const loginId = created.rows[0].id;
+    const visibleLogins = await db.query(
+      `SELECT poi_type FROM public.admin_list_project_logins($1, $2)`,
+      ['superadmin@navme.space', 'test-admin-password'],
+    );
+    assert.deepEqual(visibleLogins.rows, [{ poi_type: 'Tenant' }]);
+    await assert.rejects(
+      db.query(
+        `SELECT * FROM public.admin_list_project_logins($1, $2)`,
+        ['superadmin@navme.space', 'wrong-password'],
+      ),
+      /Unauthorized superadmin credentials/,
+    );
     await assert.rejects(
       db.query('UPDATE public.navme_logins SET email = $1 WHERE id = $2', ['hijack@example.com', loginId]),
       /permission denied/,
@@ -163,6 +185,12 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
     assert.equal(feature.rows[0].login_id, loginId.toString());
     assert.equal(feature.rows[0].languages, false);
     assert.equal(feature.rows[0].walkthrough_mode, 'walkthrough_first');
+    assert.equal((await db.query('SELECT id FROM public.navme_project_features')).rows.length, 0);
+    const visibleFeatures = await db.query(
+      `SELECT poi_type, login_id::text FROM public.admin_list_project_features($1, $2)`,
+      ['superadmin@navme.space', 'test-admin-password'],
+    );
+    assert.deepEqual(visibleFeatures.rows, [{ poi_type: 'Legacy project', login_id: null }, { poi_type: 'Tenant', login_id: loginId.toString() }]);
     const updatedFeature = await db.query(
       `SELECT languages, walkthrough_mode
        FROM public.admin_upsert_project_features(
