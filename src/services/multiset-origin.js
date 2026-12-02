@@ -13,16 +13,16 @@ function isSupabaseProxyBase(base) {
   return base.includes('/functions/v1/multiset-proxy');
 }
 
-function resolveMultisetOrigin() {
-  if (import.meta.env.DEV) return '';
+export function resolveMultisetOrigin(env = {}) {
+  if (env.DEV) return '';
 
-  const explicit = trimEnv(import.meta.env.VITE_MULTISET_API_ORIGIN);
-  if (explicit) return explicit;
-
-  const proxy = trimEnv(import.meta.env.VITE_MULTISET_PROXY_URL);
+  const proxy = trimEnv(env.VITE_MULTISET_PROXY_URL);
   if (proxy) return proxy;
 
-  const supabase = trimEnv(import.meta.env.VITE_SUPABASE_URL);
+  const explicit = trimEnv(env.VITE_MULTISET_API_ORIGIN);
+  if (explicit) return explicit;
+
+  const supabase = trimEnv(env.VITE_SUPABASE_URL);
   if (supabase) return `${supabase}/functions/v1/multiset-proxy`;
 
   return DEFAULT_ORIGIN;
@@ -45,7 +45,7 @@ export function multisetApiUrl(path, query) {
     return url;
   }
 
-  const base = resolveMultisetOrigin();
+  const base = resolveMultisetOrigin(import.meta.env);
   if (isSupabaseProxyBase(base)) {
     const u = new URL(base.split('?')[0]);
     u.searchParams.set('_path', suffix);
