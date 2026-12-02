@@ -5,7 +5,6 @@
  * Supported endpoints:
  * POST /functions/v1/multiset-proxy?_path=/v1/m2m/token
  * GET  /functions/v1/multiset-proxy?_path=/v1/file&key=...
- * POST /functions/v1/multiset-proxy?_path=/proxy-external-fetch
  * POST /functions/v1/multiset-proxy/v1/m2m/token
  *
  * Supports both:
@@ -71,8 +70,7 @@ function extractPathAndSearch(
 }
 
 function isAllowedPath(path: string): boolean {
-  return path.startsWith("/v1/") ||
-    path === "/proxy-external-fetch";
+  return path.startsWith("/v1/");
 }
 
 function multisetAuthorization(req: Request): string | null {
@@ -108,6 +106,8 @@ function multisetAuthorization(req: Request): string | null {
 const allowedOrigins = new Set([
   "https://spacecheck.navme.space",
   "https://spatialstudio.navme.space",
+  "https://navme-dashboard.onrender.com",
+  "https://spatialstudio-navme.onrender.com",
 ]);
 
 Deno.serve(async (req: Request) => {
@@ -145,59 +145,6 @@ function json(status: number, body: unknown): Response {
       return json(400, {
         error:
           "Invalid path. Use ?_path=/v1/... or /functions/v1/multiset-proxy/v1/...",
-      });
-    }
-
-    // Proxy external HTTPS files, such as signed GLB URLs.
-    if (extracted.path === "/proxy-external-fetch") {
-      if (req.method !== "POST") {
-        return json(405, {
-          error: "proxy-external-fetch requires POST",
-        });
-      }
-
-      const body = (await req.json().catch(() => null)) as {
-        url?: unknown;
-      } | null;
-
-      const url = typeof body?.url === "string"
-        ? body.url.trim()
-        : "";
-
-      if (!url || !/^https:\/\//i.test(url)) {
-        return json(400, {
-          error: "Missing valid HTTPS URL",
-        });
-      }
-
-      // SECURITY: Restrict this endpoint to trusted signed-file
-      // hosts before using it in production. Otherwise, it can
-      // become an open proxy to arbitrary HTTPS destinations.
-      const parsedUrl = new URL(url);
-
-      if (parsedUrl.username || parsedUrl.password) {
-        return json(400, {
-          error: "URLs containing embedded credentials are not allowed",
-        });
-      }
-
-      const upstream = await fetch(parsedUrl.toString(), {
-        method: "GET",
-        redirect: "error",
-      });
-
-      const outHeaders = new Headers(corsHeaders);
-      const contentType = upstream.headers.get("Content-Type");
-
-      if (contentType) {
-        outHeaders.set("Content-Type", contentType);
-      }
-
-      outHeaders.set("Cache-Control", "no-store");
-
-      return new Response(await upstream.arrayBuffer(), {
-        status: upstream.status,
-        headers: outHeaders,
       });
     }
 

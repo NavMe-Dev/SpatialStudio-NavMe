@@ -45,4 +45,4 @@ services:
       - key: VITE_NAVME_STANDALONE
         value: 'true'
       - key: VITE_MULTISET_PROXY_URL
-        value: https://znfwcohrpkiccibqcfpn.supabase.co/functions/v1/multiset-proxy
+        value: https://peppovvnequoeocnfpuw.supabase.co/functions/v1/multiset-proxy
