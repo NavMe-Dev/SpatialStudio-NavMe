@@ -104,6 +104,33 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
         'utf8',
       ),
     );
+    await db.exec(
+      await readFile(
+        new URL('../supabase/migrations/20261202140000_project_access_read_rpcs.sql', import.meta.url),
+        'utf8',
+      ),
+    );
+    await db.exec(`
+      CREATE TABLE public.treasure_items (
+        id bigint PRIMARY KEY,
+        poi_type text NOT NULL,
+        name text NOT NULL
+      )
+    `);
+    await db.exec(
+      await readFile(
+        new URL('../supabase/migrations/20261202141000_add_treasure_items_sort_order.sql', import.meta.url),
+        'utf8',
+      ),
+    );
+    const treasureSortOrderColumn = await db.query(
+      `SELECT column_default
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'treasure_items'
+         AND column_name = 'sort_order'`,
+    );
+    assert.deepEqual(treasureSortOrderColumn.rows, [{ column_default: '0' }]);
     const migratedFeature = await db.query(
       `SELECT walkthrough_mode FROM public.navme_project_features WHERE poi_type = $1`,
       ['Legacy project'],
@@ -145,6 +172,18 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
       ['superadmin@navme.space', 'test-admin-password'],
     );
     assert.deepEqual(visibleLogins.rows, [{ poi_type: 'Tenant' }]);
+    const projectEnvironment = await db.query(
+      `SELECT environment FROM public.project_get_environment($1, $2, $3)`,
+      ['tenant@example.com', 'tenant-password', 'Tenant'],
+    );
+    assert.deepEqual(projectEnvironment.rows, [{ environment: 'poc' }]);
+    await assert.rejects(
+      db.query(
+        `SELECT environment FROM public.project_get_environment($1, $2, $3)`,
+        ['tenant@example.com', 'wrong-password', 'Tenant'],
+      ),
+      /Unauthorized project credentials/,
+    );
     await assert.rejects(
       db.query(
         `SELECT * FROM public.admin_list_project_logins($1, $2)`,
@@ -191,6 +230,12 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
       ['superadmin@navme.space', 'test-admin-password'],
     );
     assert.deepEqual(visibleFeatures.rows, [{ poi_type: 'Legacy project', login_id: null }, { poi_type: 'Tenant', login_id: loginId.toString() }]);
+    const projectFeatures = await db.query(
+      `SELECT poi_type, walkthrough_mode
+       FROM public.project_get_features($1, $2, $3)`,
+      ['tenant-updated@example.com', 'tenant-password', 'Tenant'],
+    );
+    assert.deepEqual(projectFeatures.rows, [{ poi_type: 'Tenant', walkthrough_mode: 'walkthrough_first' }]);
     const updatedFeature = await db.query(
       `SELECT languages, walkthrough_mode
        FROM public.admin_upsert_project_features(
@@ -241,6 +286,11 @@ test('secure login migration supports admin RPCs and blocks direct anonymous wri
       ['admin@example.com', 'project-password'],
     );
     assert.deepEqual(projectAuth.rows[0], { role: 'project_admin', poi_type: 'Tenant' });
+    const adminEnvironment = await db.query(
+      `SELECT environment FROM public.project_get_environment($1, $2, $3)`,
+      ['admin@example.com', 'project-password', 'Tenant'],
+    );
+    assert.deepEqual(adminEnvironment.rows, [{ environment: 'testing' }]);
 
     const deletedLogin = await db.query(
       `SELECT public.admin_delete_project_login($1, $2, $3) AS deleted`,

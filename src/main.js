@@ -3234,7 +3234,7 @@ function bootEditor(container) {
     statusBar.show(t('main.session.opening'), 'loading');
 
     try {
-      const environment = await fetchProjectEnvironment(creds.poiType);
+      const environment = await fetchProjectEnvironment(creds.poiType, getProjectSession());
       if (!(await confirmProductionProject(environment))) {
         clearPendingProjectLogin();
         clearProjectSession();
@@ -3316,7 +3316,7 @@ function bootEditor(container) {
 
       // Project feature flags → sidebar + map layers (superadmin session sees all)
       try {
-        const featureRow = await fetchProjectFeaturesByPoiType(getPoiType());
+        const featureRow = await fetchProjectFeaturesByPoiType(getPoiType(), getProjectSession());
         applyProjectFeatureGates(featureRow, { bypass: hasSuperadminSession() });
       } catch (err) {
         console.warn('[features] Could not load project features:', err);

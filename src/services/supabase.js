@@ -1095,12 +1095,20 @@ export async function fetchProjectLogins(adminCredentials = {}) {
 }
 
 /** Read the current saved environment on every editor opening, including restores. */
-export async function fetchProjectEnvironment(poiType) {
+export async function fetchProjectEnvironment(poiType, credentials = {}) {
   const poi = String(poiType ?? '').trim();
   if (!poi) throw new Error('Project name is required to check its environment.');
-  const rows = await query(`navme_logins?select=environment&poi_type=eq.${encodeURIComponent(poi)}&limit=1`);
-  if (!rows?.length) throw new Error('Unable to determine the project environment.');
-  return projectEnvironment(rows[0].environment);
+  const email = String(credentials.email ?? '').trim();
+  const password = String(credentials.password ?? '');
+  if (!email || !password) throw new Error('Project login credentials are required.');
+  const rows = await callRpc('project_get_environment', {
+    p_email: email,
+    p_password: password,
+    p_poi_type: poi,
+  });
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row?.environment) throw new Error('Unable to determine the project environment.');
+  return projectEnvironment(row.environment);
 }
 
 export async function fetchAllProjectFeatures(adminCredentials = {}) {
@@ -1115,12 +1123,17 @@ export async function fetchAllProjectFeatures(adminCredentials = {}) {
 }
 
 /** Feature flags row for one project (`poi_type`). */
-export async function fetchProjectFeaturesByPoiType(poiType) {
+export async function fetchProjectFeaturesByPoiType(poiType, credentials = {}) {
   const poi = String(poiType ?? '').trim();
   if (!poi) return null;
-  const rows = await query(
-    `navme_project_features?select=*&poi_type=ilike.${encodeURIComponent(poi)}&limit=1`,
-  );
+  const email = String(credentials.email ?? '').trim();
+  const password = String(credentials.password ?? '');
+  if (!email || !password) throw new Error('Project login credentials are required.');
+  const rows = await callRpc('project_get_features', {
+    p_email: email,
+    p_password: password,
+    p_poi_type: poi,
+  });
   return Array.isArray(rows) && rows.length ? rows[0] : null;
 }
 
