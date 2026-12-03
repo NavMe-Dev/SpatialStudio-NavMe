@@ -2123,12 +2123,6 @@ export function initAccessControlPage(container) {
     matterportSaveBtn.disabled = true;
     setMatterportStatus(t('accessControl.assets.space.savingStatus'));
     try {
-      // Deactivate existing space rows, then upsert one active link.
-      await Promise.all(
-        activeMatterports.map((r) =>
-          r.is_active === false ? Promise.resolve() : updateMediaRow(r.id, { is_active: false }),
-        ),
-      );
       const existing = activeMatterports[0];
       if (existing?.id) {
         await updateMediaRow(existing.id, {
@@ -2154,6 +2148,11 @@ export function initAccessControlPage(container) {
           is_active: true,
         });
       }
+      // Keep the previous active space available until the replacement is saved.
+      await Promise.all(
+        activeMatterports.slice(1).filter((row) => row.is_active !== false)
+          .map((row) => updateMediaRow(row.id, { is_active: false })),
+      );
       await loadActiveMatterport();
       showToast(t('accessControl.toast.spaceLinkSaved', { brand: BRAND_NAME }), 'success');
     } catch (err) {

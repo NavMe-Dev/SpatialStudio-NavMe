@@ -65,7 +65,15 @@ async function mutate(method, path, body = null) {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Database ${method} ${res.status}: ${text || res.statusText}`);
+    const error = new Error(`Database ${method} ${res.status}: ${text || res.statusText}`);
+    if (res.status === 400) {
+      try {
+        error.cause = JSON.parse(text);
+      } catch {
+        // Keep the original message when the response has no JSON error body.
+      }
+    }
+    throw error;
   }
   if (method === 'DELETE') return null;
   return parseJsonResponse(res, 'Database');
@@ -763,6 +771,36 @@ export async function fetchAllMedia(opts = {}) {
   return rows;
 }
 
+const LEGACY_MEDIA_DEFAULTS = {
+  scale_x: 1,
+  scale_y: 1,
+  scale_z: 1,
+  width: 1,
+  redirect_link: null,
+  is_billboard: false,
+};
+
+async function mutateMediaRow(method, path, body) {
+  // Older projects render these defaults even when the columns are absent.
+  // Retry only schema-cache rejections, which occur before any rows are written.
+  const payload = { ...body };
+  for (;;) {
+    try {
+      return await mutate(method, path, payload);
+    } catch (error) {
+      const { code, message } = error.cause ?? {};
+      const match = code === 'PGRST204' && typeof message === 'string'
+        ? message.match(/^Could not find the '(\w+)' column of 'navme_media' in the schema cache$/)
+        : null;
+      const field = match?.[1];
+      if (!Object.hasOwn(LEGACY_MEDIA_DEFAULTS, field) || payload[field] !== LEGACY_MEDIA_DEFAULTS[field]) {
+        throw error;
+      }
+      delete payload[field];
+    }
+  }
+}
+
 export function insertMediaRow(body) {
   const poiType = String(body.poi_type ?? getPoiType() ?? '').trim();
   if (!poiType) {
@@ -771,7 +809,7 @@ export function insertMediaRow(body) {
   const mediaType = String(body.media_type ?? '').trim();
   const defaultRotX = mediaType === 'splat' ? -Math.PI / 2 : 0;
   const defaultRotZ = 0;
-  return mutate(
+  return mutateMediaRow(
     'POST',
     'navme_media',
     withOwnershipInsert({
@@ -801,7 +839,7 @@ export function insertMediaRow(body) {
 }
 
 export function updateMediaRow(id, data) {
-  return mutate('PATCH', `navme_media?id=eq.${id}`, {
+  return mutateMediaRow('PATCH', `navme_media?id=eq.${id}`, {
     ...data,
     updated_at: new Date().toISOString(),
   });
