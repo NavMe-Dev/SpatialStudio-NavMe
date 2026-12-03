@@ -1,9 +1,9 @@
 /**
  * MultiSet REST API base URL.
  * - Development: `/api/multiset` is proxied by Vite to `https://api.multiset.ai`.
- * - Production: prefer Supabase `multiset-proxy` so the browser never calls api.multiset.ai directly.
+ * - Production: use Supabase `multiset-proxy` so the browser never calls api.multiset.ai directly.
  */
-const DEFAULT_ORIGIN = 'https://api.multiset.ai';
+import { resolveSupabaseConfig } from '../config/supabase-defaults.js';
 
 function trimEnv(value) {
   return typeof value === 'string' ? value.trim().replace(/\/$/, '') : '';
@@ -16,16 +16,10 @@ function isSupabaseProxyBase(base) {
 export function resolveMultisetOrigin(env = {}) {
   if (env.DEV) return '';
 
+  const { url: supabase } = resolveSupabaseConfig(env);
   const proxy = trimEnv(env.VITE_MULTISET_PROXY_URL);
   if (proxy) return proxy;
-
-  const explicit = trimEnv(env.VITE_MULTISET_API_ORIGIN);
-  if (explicit) return explicit;
-
-  const supabase = trimEnv(env.VITE_SUPABASE_URL);
-  if (supabase) return `${supabase}/functions/v1/multiset-proxy`;
-
-  return DEFAULT_ORIGIN;
+  return `${supabase}/functions/v1/multiset-proxy`;
 }
 
 /**
@@ -72,12 +66,11 @@ export function multisetApiUrl(path, query) {
  * @param {RequestInit} [init]
  * @returns {RequestInit}
  */
-export function prepareMultisetFetch(url, init = {}) {
+export function prepareMultisetFetch(url, init = {}, env = import.meta.env) {
   const base = url.split('?')[0];
   if (!isSupabaseProxyBase(base)) return init;
 
-  const anon = import.meta.env.VITE_SUPABASE_ANON_KEY;
-  if (typeof anon !== 'string' || !anon.trim()) return init;
+  const { key } = resolveSupabaseConfig(env);
 
   const headers = new Headers(init.headers);
   const multisetAuth = headers.get('Authorization');
@@ -85,8 +78,10 @@ export function prepareMultisetFetch(url, init = {}) {
     headers.set('X-Multiset-Authorization', multisetAuth);
     headers.delete('Authorization');
   }
-  headers.set('apikey', anon.trim());
-  headers.set('Authorization', `Bearer ${anon.trim()}`);
+  if (key) {
+    headers.set('apikey', key);
+    if (!key.startsWith('sb_publishable_')) headers.set('Authorization', `Bearer ${key}`);
+  }
   return { ...init, headers };
 }
 
