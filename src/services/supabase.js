@@ -661,6 +661,18 @@ export function deleteFacilityRow(id) {
 
 // ——— Media (`navme_media`) ———
 
+export function adminProjectMatterport(projectId, credentials, modelId = null) {
+  const email = String(credentials?.email ?? '').trim();
+  const password = String(credentials?.password ?? '');
+  if (!email || !password) throw new Error('Superadmin credentials are required.');
+  return callRpc('admin_project_matterport', {
+    p_admin_email: email,
+    p_admin_password: password,
+    p_project_id: String(projectId),
+    p_model_id: modelId,
+  });
+}
+
 
 function mediaFilterParams({ poiType, mediaType, isActive, search, ownership } = {}) {
   const parts = [];

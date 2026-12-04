@@ -16,6 +16,7 @@ import {
   deleteProjectFeaturesAdmin,
   fetchAllMedia,
   fetchProjectMatterportScans,
+  adminProjectMatterport,
   insertMediaRow,
   updateMediaRow,
   deleteMediaRow,
@@ -82,7 +83,7 @@ import { MULTISET_MAP } from '../config/spacecheck-access.js';
 import { NAVME_LANGUAGES } from '../config/languages.js';
 import { showToast } from './toast.js';
 import { openSplatViewerModal } from './splat-viewer-modal.js';
-import { parseMatterportModelId, isMatterportMediaRow, matterportThumbnailUrl, MATTERPORT_MIME } from '../services/matterport-url.js';
+import { parseMatterportModelId, isMatterportMediaRow, matterportThumbnailUrl } from '../services/matterport-url.js';
 import { logUserActivity } from '../services/user-logs.js';
 import {
   generateQrDataUrl,
@@ -1990,10 +1991,7 @@ export function initAccessControlPage(container) {
     }
     setMatterportStatus(t('accessControl.assets.space.loadingStatus'));
     try {
-      const rows = await fetchAllMedia({
-        allTypes: true,
-        poiType,
-      });
+      const rows = await adminProjectMatterport(activeLogin.id, adminCreds());
       activeMatterports = (Array.isArray(rows) ? rows : []).filter((r) => isMatterportMediaRow(r));
       const active = activeMatterports.find((r) => r.is_active !== false) || activeMatterports[0];
       if (matterportUrlInput) {
@@ -2118,41 +2116,11 @@ export function initAccessControlPage(container) {
       showToast(t('accessControl.toast.invalidShowUrl'), 'error');
       return;
     }
-    const normalized = `https://my.matterport.com/show/?m=${sid}`;
     matterportSaving = true;
     matterportSaveBtn.disabled = true;
     setMatterportStatus(t('accessControl.assets.space.savingStatus'));
     try {
-      const existing = activeMatterports[0];
-      if (existing?.id) {
-        await updateMediaRow(existing.id, {
-          media_url: normalized,
-          file_name: sid,
-          label: `3D space ${sid}`,
-          is_active: true,
-          // Keep compatible type until DB migration adds `matterport`
-          media_type: 'model',
-          mime_type: MATTERPORT_MIME,
-        });
-      } else {
-        await insertMediaRow({
-          poi_type: poiType,
-          media_url: normalized,
-          media_type: 'model',
-          mime_type: MATTERPORT_MIME,
-          file_name: sid,
-          label: `3D space ${sid}`,
-          pos_x: 0,
-          pos_y: 0,
-          pos_z: 0,
-          is_active: true,
-        });
-      }
-      // Keep the previous active space available until the replacement is saved.
-      await Promise.all(
-        activeMatterports.slice(1).filter((row) => row.is_active !== false)
-          .map((row) => updateMediaRow(row.id, { is_active: false })),
-      );
+      await adminProjectMatterport(activeLogin.id, adminCreds(), sid);
       await loadActiveMatterport();
       showToast(t('accessControl.toast.spaceLinkSaved', { brand: BRAND_NAME }), 'success');
     } catch (err) {
