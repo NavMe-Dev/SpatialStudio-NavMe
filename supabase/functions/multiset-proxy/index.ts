@@ -104,6 +104,7 @@ function multisetAuthorization(req: Request): string | null {
 }
 
 const allowedOrigins = new Set([
+  "https://dashboard.navme.space",
   "https://spacecheck.navme.space",
   "https://spatialstudio.navme.space",
   "https://navme-dashboard.onrender.com",

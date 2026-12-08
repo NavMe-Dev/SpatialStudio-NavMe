@@ -223,7 +223,11 @@ function loadSdkBootstrap() {
     s.src = SDK_BOOTSTRAP;
     s.async = true;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Space SDK script failed'));
+    s.onerror = () => {
+      bootstrapPromise = null;
+      s.remove();
+      reject(new Error('Could not download the Matterport SDK. Check your connection and reopen the project.'));
+    };
     document.head.appendChild(s);
   });
   return bootstrapPromise;
@@ -1700,7 +1704,7 @@ async function connectSdk() {
     throw new Error('Space map load aborted');
   }
   if (!window.MP_SDK?.connect) throw new Error('Space SDK unavailable');
-  const sdk = await window.MP_SDK.connect(iframeEl);
+  const sdk = await window.MP_SDK.connect(iframeEl, key);
   if (connectGen !== matterportLoadGeneration) {
     throw new Error('Space map load aborted');
   }
@@ -2128,8 +2132,8 @@ export async function loadMatterportMap(urlOrId, opts = {}) {
     setLoadingCover(false);
     const msg = String(err?.message || err);
     const origin = typeof location !== 'undefined' ? location.origin : '';
-    const friendly = /Key\/referrer mismatch|KeyReferrerMismatch/i.test(msg)
-      ? `Space map SDK key not allowed for ${origin}. In the space map developer settings, add this exact origin on the same SDK key used in the build: ${origin}`
+    const friendly = /key[\s/_-]*referrer[\s_-]*mismatch|domain.*(?:not allowed|not authorized|not whitelisted)/i.test(msg)
+      ? `Matterport editing is blocked for ${origin}. Add ${location.host} to this SDK key’s allowed domains in Matterport Developer Tools, then reload the project.`
       : /VITE_MATTERPORT_SDK_KEY missing|URL missing applicationKey/i.test(msg)
         ? `Space map SDK key missing from this deploy. Set VITE_MATTERPORT_SDK_KEY on the host and rebuild (Vite bakes it in at build time).`
         : msg.replace(/Matterport/gi, 'Space').replace(/MultiSet/gi, 'map service').replace(/Supabase/gi, 'database');

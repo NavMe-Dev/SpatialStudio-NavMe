@@ -10,13 +10,15 @@ import { parseJsonResponse } from '../utils/parse-json-response.js';
  * Obtain a JWT bearer token from MultiSet.
  * @param {string} clientId
  * @param {string} clientSecret
+ * @param {{signal?: AbortSignal}} [options]
  * @returns {Promise<{token: string, expiresAt: number}>}
  */
-export async function getM2MToken(clientId, clientSecret) {
+export async function getM2MToken(clientId, clientSecret, { signal } = {}) {
   const basicCredentials = btoa(`${clientId}:${clientSecret}`);
 
   const res = await multisetFetch(multisetApiUrl('/v1/m2m/token'), {
     method: 'POST',
+    signal,
     headers: {
       'Authorization': `Basic ${basicCredentials}`,
       'Content-Type': 'application/json',

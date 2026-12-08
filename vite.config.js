@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -143,9 +143,7 @@ function matterportMeshesProxyPlugin() {
         const qs = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?') + 1) : '';
         const modelId = new URLSearchParams(qs).get('modelId') || '';
         try {
-          const api = await import(
-            pathToFileURL(path.join(__dirname, 'server/matterport-model-api.js')).href
-          );
+          const api = await import('./server/matterport-model-api.js');
           const body = isList
             ? { models: await api.fetchMatterpakModels() }
             : await api.fetchModelMeshAssets(modelId);
@@ -190,9 +188,7 @@ function matterportTagsProxyPlugin() {
         const qs = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?') + 1) : '';
         const modelId = new URLSearchParams(qs).get('modelId') || '';
         try {
-          const { fetchModelWithMattertags, normalizeMattertag } = await import(
-            pathToFileURL(path.join(__dirname, 'server/matterport-model-api.js')).href
-          );
+          const { fetchModelWithMattertags, normalizeMattertag } = await import('./server/matterport-model-api.js');
           const model = await fetchModelWithMattertags(modelId);
           const tags = model.mattertags.map(normalizeMattertag).filter((t) => t.id);
           res.statusCode = 200;
@@ -270,6 +266,12 @@ export default defineConfig({
         target: 'https://prod-multiset.s3-accelerate.amazonaws.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/s3-proxy/, ''),
+        secure: true,
+      },
+      '/s3-standard-proxy': {
+        target: 'https://prod-multiset.s3.amazonaws.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/s3-standard-proxy/, ''),
         secure: true,
       },
     },

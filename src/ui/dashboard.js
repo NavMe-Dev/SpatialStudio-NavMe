@@ -2,6 +2,7 @@
  * NavMe Spatial Studio shell (immersive editor layout).
  * Top bar · sidebar · 3D viewport · right drawer · contextual stats dock.
  */
+import { WORKSPACE_PATH } from '../app-routes.js';
 import { BRAND_NAME, brandLogoHtml } from '../config/brand.js';
 import { bindThemeToggle } from '../config/theme.js';
 import { iconSun, iconMoon, iconMedia, iconFacilityColor, iconTreasure, iconZoneBlock as zoneBlockIcon, iconNavMeshShow, iconNavigate, iconBox, iconHelp, iconLock, iconFloorPlan } from './icons.js';
@@ -20,6 +21,7 @@ import { t, getLanguage, changeLanguageAndReload } from '../config/i18n.js';
 import { NAVME_LANGUAGES } from '../config/languages.js';
 import { fetchTenantLanguages } from '../services/supabase.js';
 import { getPoiType } from '../config/poi-session.js';
+import '../styles/studio-editor.css';
 
 const PANEL_LOCK_LABELS = {
   facilities: () => t('dashboard.lockLabel.amenities'),
@@ -105,7 +107,7 @@ async function enabledLanguagesForTenant() {
  */
 export function createDashboard(container) {
   const el = document.createElement('div');
-  el.className = 'dashboard hidden immersive-shell glass-shell';
+  el.className = 'dashboard hidden immersive-shell glass-shell studio-editor';
   el.id = 'dashboard';
 
   el.innerHTML = `
@@ -171,6 +173,7 @@ export function createDashboard(container) {
           <span class="topbar-help-icon" aria-hidden="true">${iconHelp()}</span>
           <span class="topbar-help-label">${t('dashboard.help.label')}</span>
         </button>
+        <a class="topbar-action-btn btn-ripple-host" href="${WORKSPACE_PATH}">Workspace</a>
         <button type="button" class="topbar-action-btn theme-toggle btn-ripple-host" id="theme-toggle" aria-label="${t('dashboard.themeToggle.ariaLabel')}">
           <span class="theme-toggle-icon theme-toggle-icon--sun">${iconSun()}</span>
           <span class="theme-toggle-icon theme-toggle-icon--moon">${iconMoon()}</span>
@@ -227,9 +230,13 @@ export function createDashboard(container) {
     </main>
 
     <button type="button" class="drawer-backdrop" id="drawer-backdrop" aria-label="${t('dashboard.drawer.closeAriaLabel')}" hidden></button>
-    <aside class="right-panel float-drawer float-glass" id="right-panel" aria-label="${t('dashboard.drawer.panelsAriaLabel')}">
+    <aside class="right-panel float-drawer float-glass" id="right-panel" aria-labelledby="drawer-mobile-title" inert>
       <div class="drawer-mobile-header">
-        <span class="drawer-mobile-title" id="drawer-mobile-title">${t('dashboard.drawer.editorTitle')}</span>
+        <div class="studio-drawer-heading">
+          <span class="studio-drawer-icon" aria-hidden="true"></span>
+          <h2 class="drawer-mobile-title" id="drawer-mobile-title">${t('dashboard.drawer.editorTitle')}</h2>
+          <span class="studio-drawer-count" id="drawer-poi-count" hidden></span>
+        </div>
         <button type="button" class="drawer-close-btn btn-ripple-host" id="drawer-close-btn" title="${t('dashboard.drawer.closeAriaLabel')}" aria-label="${t('dashboard.drawer.closeAriaLabel')}">&times;</button>
       </div>
       <div class="drawer-panel-stack" id="drawer-panel-stack">
@@ -290,6 +297,8 @@ export function createDashboard(container) {
     btn.dataset.panel = item.id;
     const label = item.label();
     btn.setAttribute('aria-label', label);
+    btn.title = label;
+    if (!item.href) btn.setAttribute('aria-controls', 'right-panel');
     btn.innerHTML = `${item.icon()}<span class="sidebar-label">${label}</span><span class="sidebar-lock" aria-hidden="true">${iconLock()}</span>`;
     if (
       item.id === 'profile' &&
@@ -311,6 +320,10 @@ export function createDashboard(container) {
       // Items with an href are standalone pages, not editor drawer panels.
       if (item.href) {
         window.location.href = item.href;
+        return;
+      }
+      if (item.id === activePanel) {
+        setDrawerOpen(el, true);
         return;
       }
       setActivePanel(item.id, el);
@@ -359,7 +372,7 @@ export function createDashboard(container) {
     profile: el.querySelector('#slot-profile'),
   };
 
-  setActivePanel(activePanel, el);
+  setActivePanel(activePanel, el, { open: false });
 
   return {
     element: el,
@@ -379,7 +392,10 @@ export function createDashboard(container) {
       let resolved = panelId;
       if (panelId === 'logs' || panelId === 'team') resolved = 'profile';
       // Already on this panel — don't refresh/rebuild (that closes Edit POI).
-      if (resolved === activePanel) return;
+      if (resolved === activePanel) {
+        setDrawerOpen(el, true);
+        return;
+      }
       setActivePanel(panelId, el);
     },
     getEditorMode: () => activePanel,
@@ -451,7 +467,7 @@ export function createDashboard(container) {
         slot.classList.remove('active');
       }
       if (!show && activePanel === panelId) {
-        setActivePanel('pois', el);
+        setActivePanel('pois', el, { open: el.classList.contains('drawer-open') });
       }
     },
     /**
@@ -475,50 +491,53 @@ export function createDashboard(container) {
         slot.classList.remove('active');
       }
       if (isLocked && activePanel === panelId) {
-        setActivePanel('pois', el);
+        setActivePanel('pois', el, { open: el.classList.contains('drawer-open') });
       }
     },
   };
 }
 
-function setActivePanel(panelId, dashEl) {
+function setActivePanel(panelId, dashEl, { open = true } = {}) {
   const valid = ['pois', 'floors', 'facilities', 'guided-tours', 'media', 'treasure', 'users', 'blocks', 'stairs', 'profile'];
   // Legacy deep-links: old "logs" / "team" open Profile.
   let resolved = panelId;
   if (panelId === 'logs' || panelId === 'team') resolved = 'profile';
   if (resolved === 'floors' && !isSuperAdminMapRole()) resolved = 'pois';
   activePanel = valid.includes(resolved) ? resolved : 'pois';
-  const profileFocus = activePanel === 'profile';
-  dashEl.classList.toggle('drawer-open', true);
-  dashEl.classList.toggle('logs-focus', profileFocus);
-  dashEl.classList.remove('reviews-focus', 'insights-focus');
   dashEl.dataset.activePanel = activePanel;
-  dashEl.querySelectorAll('.sidebar-btn').forEach((b) =>
-    b.classList.toggle('active', b.dataset.panel === activePanel),
-  );
+  setDrawerOpen(dashEl, open);
   dashEl.querySelectorAll('.panel-slot').forEach((s) => {
     s.classList.toggle('active', s.dataset.panel === activePanel);
   });
-  const backdrop = dashEl.querySelector('#drawer-backdrop');
-  if (backdrop) backdrop.hidden = profileFocus ? true : false;
   const titleEl = dashEl.querySelector('#drawer-mobile-title');
   if (titleEl) {
     const active = SIDEBAR_ITEMS.find((item) => item.id === activePanel);
-    titleEl.textContent = active?.label() ?? t('dashboard.drawer.editorTitle');
+    titleEl.textContent = activePanel === 'pois' ? t('poiPanel.title') : active?.label() ?? t('dashboard.drawer.editorTitle');
+    dashEl.querySelector('.studio-drawer-icon').innerHTML = active?.icon() ?? '';
   }
   syncTopbarStatPanels(dashEl, activePanel);
   refreshContextStats(dashEl, activePanel);
   onPanelChangeCallback?.(activePanel);
 }
 
-function closeDrawer(dashEl) {
-  if (dashEl.classList.contains('logs-focus')) {
-    setActivePanel('pois', dashEl);
-    return;
-  }
-  dashEl.classList.remove('drawer-open');
+function setDrawerOpen(dashEl, open) {
+  dashEl.classList.toggle('drawer-open', open);
+  const drawer = dashEl.querySelector('#right-panel');
+  if (drawer) drawer.inert = !open;
   const backdrop = dashEl.querySelector('#drawer-backdrop');
-  if (backdrop) backdrop.hidden = true;
+  if (backdrop) backdrop.hidden = !open;
+  dashEl.querySelectorAll('.sidebar-btn[aria-controls]').forEach((button) => {
+    const active = open && button.dataset.panel === activePanel;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-expanded', String(active));
+  });
+}
+
+function closeDrawer(dashEl) {
+  const trigger = dashEl.querySelector('.sidebar-btn[aria-expanded="true"]');
+  if (activePanel === 'profile') setActivePanel('pois', dashEl, { open: false });
+  else setDrawerOpen(dashEl, false);
+  trigger?.focus();
 }
 
 function syncTopbarStatPanels(dashEl, panelId) {
@@ -541,6 +560,11 @@ function refreshContextStats(dashEl, panelId) {
   const stairsEl = dashEl.querySelector('#stat-stairs');
 
   if (poisEl) poisEl.textContent = String(poisData.length);
+  const drawerPoiCount = dashEl.querySelector('#drawer-poi-count');
+  if (drawerPoiCount) {
+    drawerPoiCount.hidden = panelId !== 'pois';
+    drawerPoiCount.textContent = String(poisData.length);
+  }
   if (facilitiesEl) facilitiesEl.textContent = String(facilitiesData.length);
   if (toursEl) toursEl.textContent = String(guidedToursData.length);
   if (mediaEl) {

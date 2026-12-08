@@ -4,24 +4,18 @@
 
 import { BRAND_NAME } from '../config/brand.js';
 import { bindThemeToggle } from '../config/theme.js';
-import { authenticateNavmeAccount, authenticateLoginNavme } from '../services/supabase.js';
+import { authenticateNavmeAccount, authenticateLoginNavme, listRbacProjects } from '../services/supabase.js';
 import { isSuperadminCredentials, setSuperadminSession, clearSuperadminSession } from '../config/superadmin.js';
 import { setAuthSession, clearAuthSession } from '../config/auth-session.js';
 import { saveProjectSession } from '../config/project-session.js';
 import { offerBrowserPasswordSave } from '../utils/browser-password.js';
 import { iconEye, iconEyeOff, iconSun, iconMoon } from './icons.js';
-import { MULTISET_MAP } from '../config/spacecheck-access.js';
-import { getDefaultOrganizationId } from '../config/organization.js';
 import { clearForceGeometricMesh } from '../config/map-view-preference.js';
 import { getLanguage, changeLanguageAndReload, t } from '../config/i18n.js';
 import { NAVME_LANGUAGES } from '../config/languages.js';
-import {
-  DEMO_LOGINS,
-  authenticateLocalDemo,
-  isDemoLoginEnabled,
-  setLocalDemoSession,
-} from '../config/demo-logins.js';
+import { DEMO_LOGINS } from '../config/demo-logins.js';
 import '../styles/studio-login.css';
+import { WORKSPACE_PATH } from '../app-routes.js';
 
 /**
  * @param {HTMLElement} container
@@ -31,27 +25,13 @@ export function renderForm(container, onSubmit) {
   const overlay = document.createElement('div');
   overlay.className = 'overlay form-overlay form-overlay--glass studio-login';
   overlay.id = 'form-overlay';
-  const demoPanel = isDemoLoginEnabled()
-    ? `
-      <div class="demo-login-section" aria-label="Demo accounts">
-        <div class="demo-login-heading">
-          <span>Demo accounts</span>
-          <small>Offline preview</small>
-        </div>
-        <div class="demo-login-list">
-          ${DEMO_LOGINS.map((account) => `
-            <button type="button" class="demo-login-account" data-demo-email="${account.email}" data-demo-password="${account.password}">
-              <span>
-                <strong>${account.role}</strong>
-                <small>${account.email}</small>
-              </span>
-              <span aria-hidden="true">Use</span>
-            </button>
-          `).join('')}
-        </div>
-      </div>
-    `
-    : '';
+  function enterProject(credentials) {
+    if (window.location.pathname === '/') {
+      window.location.assign(WORKSPACE_PATH);
+      return;
+    }
+    onSubmit(credentials);
+  }
 
   overlay.innerHTML = `
     <div class="studio-login-panel">
@@ -82,7 +62,6 @@ export function renderForm(container, onSubmit) {
               </div>
             </div>
             <button type="submit" class="btn-start" id="btn-start">${t('form.signIn')}</button>
-            ${demoPanel}
           </form>
       </div>
       <a class="studio-login-site" href="https://navme.space/">navme.space <span aria-hidden="true">&#8599;</span></a>
@@ -100,14 +79,6 @@ export function renderForm(container, onSubmit) {
   const btnStart = overlay.querySelector('#btn-start');
   const passwordInput = overlay.querySelector('#login-password');
   const passwordToggle = overlay.querySelector('#password-toggle');
-
-  for (const button of overlay.querySelectorAll('[data-demo-email]')) {
-    button.addEventListener('click', () => {
-      overlay.querySelector('#login-email').value = button.dataset.demoEmail || '';
-      overlay.querySelector('#login-password').value = button.dataset.demoPassword || '';
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-  }
 
   if (passwordToggle && passwordInput) {
     passwordToggle.addEventListener('click', () => {
@@ -150,13 +121,10 @@ export function renderForm(container, onSubmit) {
     btnStart.disabled = true;
     btnStart.classList.add('is-loading');
     try {
-      const localDemoAccount = authenticateLocalDemo(email, password);
-      if (localDemoAccount) {
-        clearAuthSession();
-        clearSuperadminSession();
-        clearForceGeometricMesh();
-        setLocalDemoSession(localDemoAccount);
-        window.location.assign('/demo');
+      if (DEMO_LOGINS.some((account) => account.email === email.toLowerCase())) {
+        setError('Sign in with your real NavMe account to access your projects.');
+        btnStart.disabled = false;
+        btnStart.classList.remove('is-loading');
         return;
       }
 
@@ -181,7 +149,7 @@ export function renderForm(container, onSubmit) {
           memberId: null,
         });
         await offerBrowserPasswordSave(email, password);
-        window.location.href = '/access';
+        window.location.replace('/access');
         return;
       }
 
@@ -200,13 +168,7 @@ export function renderForm(container, onSubmit) {
           clientSecret: auth.clientSecret,
         });
         await offerBrowserPasswordSave(email, password);
-        onSubmit({
-          clientId: auth.clientId || MULTISET_MAP.clientId,
-          clientSecret: auth.clientSecret || MULTISET_MAP.clientSecret,
-          mapCode: auth.mapCode,
-          poiType: auth.poiType,
-          organizationId: auth.organizationId || getDefaultOrganizationId(),
-        });
+        window.location.assign(WORKSPACE_PATH);
         return;
       }
 
@@ -215,12 +177,24 @@ export function renderForm(container, onSubmit) {
         clearAuthSession();
         clearForceGeometricMesh();
         await offerBrowserPasswordSave(email, password);
-        window.location.href = '/access';
+        window.location.replace('/access');
         return;
       }
 
       clearSuperadminSession();
       clearForceGeometricMesh();
+      const projects = await listRbacProjects({ email, password }).catch((error) => {
+        if (error.status === 401 || error.status === 403) return null;
+        throw error;
+      });
+      if (Array.isArray(projects)) {
+        clearAuthSession();
+        saveProjectSession({ email, password });
+        await offerBrowserPasswordSave(email, password);
+        window.location.assign(WORKSPACE_PATH);
+        return;
+      }
+
       const loginData = await authenticateLoginNavme({ email, password });
       if (!loginData) {
         setError(blockedAccountMessage(authError) ?? t('form.invalidCredentials'));
@@ -232,7 +206,7 @@ export function renderForm(container, onSubmit) {
       clearAuthSession();
       saveProjectSession({ email, password });
       await offerBrowserPasswordSave(email, password);
-      onSubmit({
+      enterProject({
         clientId: loginData.clientId,
         clientSecret: loginData.clientSecret,
         mapCode: loginData.mapCode,

@@ -1,4 +1,4 @@
-import { clearLocalDemoSession, getLocalDemoSession, isDemoLoginEnabled } from '../config/demo-logins.js';
+import { DEMO_LOGINS, clearLocalDemoSession, getLocalDemoSession, isDemoLoginEnabled, setLocalDemoSession } from '../config/demo-logins.js';
 import { bindThemeToggle } from '../config/theme.js';
 import '../styles/local-demo-workspace.css';
 
@@ -175,9 +175,24 @@ function getAssignmentCount(assignments, userId) {
 }
 
 export function initLocalDemoPage(container) {
-  const session = isDemoLoginEnabled() ? getLocalDemoSession() : null;
-  if (!session) {
+  if (!isDemoLoginEnabled()) {
     window.location.replace('/');
+    return;
+  }
+  const session = getLocalDemoSession();
+  if (!session) {
+    container.innerHTML = `<main class="workspace-live-status">
+      <h1>Offline demo</h1>
+      <p>Choose a role to explore the sample workspace.</p>
+      ${DEMO_LOGINS.map(({ role, roleKey }) => `<button class="workspace-primary-button" type="button" data-demo-role="${roleKey}">${role}</button>`).join(' ')}
+      <p><a href="/">Back to NavMe sign-in</a></p>
+    </main>`;
+    container.querySelectorAll('[data-demo-role]').forEach((button) => button.addEventListener('click', () => {
+      const account = DEMO_LOGINS.find(({ roleKey }) => roleKey === button.dataset.demoRole);
+      if (!account) return;
+      setLocalDemoSession({ role: account.roleKey, email: account.email, displayName: account.displayName });
+      initLocalDemoPage(container);
+    }));
     return;
   }
 

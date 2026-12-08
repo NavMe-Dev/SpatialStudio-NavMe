@@ -144,57 +144,34 @@ html[data-theme='dark'] #form-overlay.studio-login {
   font-size: 13px;
 }
 
-#form-overlay.studio-login .demo-login-section {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--login-border);
-}
-
-#form-overlay.studio-login .demo-login-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  color: var(--login-ink);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-#form-overlay.studio-login .demo-login-heading small {
-  color: var(--login-muted);
-  font-weight: 500;
-}
-
-#form-overlay.studio-login .demo-login-list {
+.project-opening-view {
+  min-height: 100dvh;
   display: grid;
-  gap: 8px;
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2rem;
+  text-align: center;
+  background: #101b2c;
+  color: #f4f7ff;
 }
 
-#form-overlay.studio-login .demo-login-account {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 54px;
-  padding: 8px 12px;
-  text-align: left;
-  color: var(--login-ink);
-  background: var(--login-input);
-  border: 1px solid var(--login-border);
-  border-radius: 10px;
-  cursor: pointer;
+.project-opening-view p {
+  margin: 0;
+  max-width: 42rem;
+  overflow-wrap: anywhere;
 }
 
-#form-overlay.studio-login .demo-login-account span {
-  display: grid;
-  gap: 2px;
+.project-opening-view a {
+  color: #b4d6ff;
 }
 
-#form-overlay.studio-login .demo-login-account strong {
-  font-size: 13px;
-}
-
-#form-overlay.studio-login .demo-login-account small {
-  color: var(--login-muted);
-  font-size: 12px;
+.project-opening-view.project-opening-banner {
+  position: fixed;
+  z-index: 100;
+  inset: auto 1rem 1rem;
+  min-height: 0;
+  border: 1px solid #486485;
+  border-radius: 0.75rem;
+  box-shadow: 0 0.5rem 2rem #0005;
 }

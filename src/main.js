@@ -3,21 +3,12 @@
  * Routes: `/` editor, `/media` manager, `/access` superadmin, `/analytics` user analytics,
  *         `/wayfinding` route planner, `/c/:id` credentials.
  */
-import './styles/global.css';
-import './styles/enterprise-theme.css';
-import './styles/glass-theme.css';
-import './styles/media.css';
-import './styles/glass-animations.css';
-import './styles/spatial-decor.css';
-import './styles/product-tour.css';
-import './styles/floors.css';
-import { initTheme, onThemeChange, getTheme } from './config/theme.js';
+import { onThemeChange, getTheme } from './config/theme.js';
 import { t, consumeLanguageReload } from './config/i18n.js';
-import { initButtonRipples } from './ui/button-ripple.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { getAppRoute, projectEditorPath } from './app-routes.js';
+import { ADMIN_PROJECT_SELECTION_KEY, projectEditorPath, WORKSPACE_PATH } from './app-routes.js';
 import { renderForm } from './ui/form.js';
 import { createStatusBar } from './ui/status.js';
 import { getM2MToken } from './services/multiset-auth.js';
@@ -152,12 +143,6 @@ import { createStairsPanel } from './ui/stairs-panel.js';
 import { openMediaModal } from './ui/media-modal.js';
 import { createDashboard } from './ui/dashboard.js';
 import { maybeStartProductTour, startProductTour, resetProductTourProgress } from './ui/product-tour.js';
-import { initMediaAdminPage } from './ui/media-admin-page.js';
-import { initAccessControlPage } from './ui/access-control-page.js';
-import { initUserAnalyticsPage } from './ui/user-analytics-page.js';
-import { initWayfindingPage } from './ui/wayfinding-page.js';
-import { initCredentialPage } from './ui/credential-page.js';
-import { initLocalDemoPage } from './ui/local-demo-workspace.js';
 import { setPoiSession, clearPoiSession, getPoiType, getMapCode } from './config/poi-session.js';
 import { clearNavMeshVisualization, showNavMeshVisualization, hideNavMeshVisualization, isNavMeshVisualizationVisible, clearNavMesh, hasNavMesh } from './ar/navigation-mesh.js';
 import { showGlobalHeatmap, clearGlobalHeatmap, clearUserHeatmap } from './ar/nav-heatmap.js';
@@ -178,39 +163,16 @@ import { hydrateBlocksFromSupabase, refreshBlockGroup, setBlocksVisible, setBloc
 import { getPendingProjectLogin, clearPendingProjectLogin } from './config/project-login-bridge.js';
 import { AuthRejectedError } from './config/session-restore.js';
 import { getProjectSession, saveProjectSession, clearProjectSession } from './config/project-session.js';
-import { fetchProjectEnvironment } from './services/supabase.js';
+import { fetchProjectEnvironment, fetchProjectLogins, listRbacProjects, openAssignedProject } from './services/supabase.js';
 import { confirmProductionProject } from './ui/production-warning.js';
 import { setAuthSession, getAuthSession, clearAuthSession, isSubAdminSession } from './config/auth-session.js';
 import { setForceGeometricMesh, clearForceGeometricMesh, getForceGeometricMesh } from './config/map-view-preference.js';
 import { MULTISET_MAP } from './config/spacecheck-access.js';
 import { getDefaultOrganizationId } from './config/organization.js';
-import './styles/minimal-theme.css';
-import './styles/meniscus-sidebar.css';
-import { hasSuperadminSession, clearSuperadminSession } from './config/superadmin.js';
+import { getSuperadminSession, hasSuperadminSession, clearSuperadminSession } from './config/superadmin.js';
 import { startMediaRealtime, stopMediaRealtime, markMediaLocalWrite } from './services/media-realtime.js';
 import { getDracoWorkerLimit } from './utils/device-tier.js';
 import { cancelLazyMapTextures } from './ar/map-texture-loader.js';
-
-const app = document.getElementById('app');
-initTheme();
-initButtonRipples(app);
-
-const appRoute = getAppRoute();
-if (appRoute === 'local-demo') {
-  initLocalDemoPage(app);
-} else if (appRoute === 'media-admin') {
-  initMediaAdminPage(app);
-} else if (appRoute === 'access-control') {
-  initAccessControlPage(app);
-} else if (appRoute === 'user-analytics') {
-  initUserAnalyticsPage(app);
-} else if (appRoute === 'wayfinding') {
-  initWayfindingPage(app);
-} else if (appRoute === 'credential') {
-  initCredentialPage(app);
-} else {
-  bootEditor(app);
-}
 
 async function createMapGltfLoader() {
   await MeshoptDecoder.ready;
@@ -251,7 +213,7 @@ function createMapLoadCallbacks({ statusBar, isActive }) {
   };
 }
 
-function bootEditor(container) {
+export function bootEditor(container) {
   onThemeChange((theme) => applySceneTheme(theme));
 
   const dashboard = createDashboard(container);
@@ -933,8 +895,66 @@ function bootEditor(container) {
 
   restoreOrPendingLogin();
 
+  function showProjectOpening(backPath) {
+    const view = document.createElement('section');
+    view.className = 'project-opening-view';
+    const message = document.createElement('p');
+    message.setAttribute('role', 'status');
+    message.textContent = t('main.session.opening');
+    const back = document.createElement('a');
+    back.href = backPath;
+    back.textContent = 'Back to Projects';
+    view.append(message, back);
+    container.append(view);
+    return { view, message };
+  }
+
   async function restoreOrPendingLogin() {
     const isLanguageReload = consumeLanguageReload();
+    const admin = getSuperadminSession();
+    const projectUrl = new URL(window.location.href);
+    if (admin && /^\/project\/[^/]+\/?$/.test(projectUrl.pathname)) {
+      formUI.disable();
+      formUI.hide();
+      const { view: openingView, message } = showProjectOpening('/access');
+      try {
+        const projects = await fetchProjectLogins(admin, { signal: AbortSignal.timeout(15000) });
+        const path = projectUrl.pathname.replace(/\/$/, '');
+        const legacyId = projectUrl.searchParams.get('projectId');
+        const selection = JSON.parse(sessionStorage.getItem(ADMIN_PROJECT_SELECTION_KEY) || 'null');
+        const projectId = legacyId || (selection?.path === path ? selection.id : null);
+        const matches = projects.filter((row) => projectEditorPath(row.poi_type) === path);
+        const project = projectId ? matches.find((row) => String(row.id) === projectId) : matches.length === 1 ? matches[0] : null;
+        if (legacyId && project) {
+          sessionStorage.setItem(ADMIN_PROJECT_SELECTION_KEY, JSON.stringify({ path, id: String(project.id) }));
+          projectUrl.searchParams.delete('projectId');
+          history.replaceState(history.state, '', path + projectUrl.search + projectUrl.hash);
+        }
+        if (!project?.map_code || !project.environment) {
+          throw new Error('This project is unavailable or has incomplete map settings.');
+        }
+        clearPendingProjectLogin();
+        clearForceGeometricMesh();
+        if (project.email && project.password) {
+          saveProjectSession({ email: project.email, password: project.password });
+        } else {
+          clearProjectSession();
+        }
+        await onFormSubmit({
+          poiType: project.poi_type,
+          mapCode: project.map_code,
+          clientId: project.client_id || MULTISET_MAP.clientId,
+          clientSecret: project.client_secret || MULTISET_MAP.clientSecret,
+          organizationId: project.organization_id || getDefaultOrganizationId(),
+        }, { statusBar, formUI, adminProjectEnvironment: project.environment, openingView });
+      } catch (error) {
+        message.setAttribute('role', 'alert');
+        message.textContent = error.name === 'TimeoutError'
+          ? 'Project access verification timed out. Try opening the project again.'
+          : error.message || t('main.login.failed');
+      }
+      return;
+    }
     const pending = getPendingProjectLogin();
     // A superadmin auth session can linger after "Login to project" when the project
     // signs in via the legacy path (which never overwrites it). Superadmin creds can't
@@ -954,6 +974,48 @@ function bootEditor(container) {
 
     formUI.hide();
     formUI.disable();
+    const projectMatch = projectUrl.pathname.match(/^\/project\/([^/]+)\/?$/);
+    const opening = projectMatch ? showProjectOpening(WORKSPACE_PATH) : null;
+    const openingView = opening?.view;
+    if (!pending && projectMatch && (!savedAuth?.memberId
+      || projectEditorPath(savedAuth.poiType).toLowerCase() !== projectUrl.pathname.replace(/\/$/, '').toLowerCase())) {
+      const { message } = opening;
+      try {
+        const project = await openAssignedProject(saved, decodeURIComponent(projectMatch[1])).catch((error) => {
+          if (!savedAuth && error.status === 401) return null;
+          throw error;
+        });
+        if (project) {
+          if (!project.map_code) throw new Error('This project has no map configured.');
+          clearForceGeometricMesh();
+          const clientId = project.client_id || MULTISET_MAP.clientId;
+          const clientSecret = project.client_secret || MULTISET_MAP.clientSecret;
+          setAuthSession({
+            accountId: project.account_id, email: saved.email, password: saved.password,
+            role: project.role_code === 'developer' ? 'sub_admin' : 'project_admin',
+            poiType: project.poi_type, mapCode: project.map_code,
+            memberId: null, clientId, clientSecret,
+          });
+          await onFormSubmit({
+            poiType: project.poi_type, mapCode: project.map_code, clientId, clientSecret,
+            organizationId: getDefaultOrganizationId(),
+          }, { statusBar, formUI, adminProjectEnvironment: project.environment, projectFeatures: project.features, openingView });
+          return;
+        }
+        const assignments = await listRbacProjects(saved).catch((error) => {
+          if (error.status === 401) return null;
+          throw error;
+        });
+        if (Array.isArray(assignments) && assignments.some((row) => ['admin', 'developer'].includes(row.role_code)
+          && projectEditorPath(row.poi_type) === projectUrl.pathname.replace(/\/$/, ''))) {
+          throw new Error('Your project assignment is active. This server still needs the assigned-project launch update.');
+        }
+      } catch (error) {
+        message.setAttribute('role', 'alert');
+        message.textContent = error.status === 403 ? 'You do not have editing access to this project.' : error.message;
+        return;
+      }
+    }
     statusBar.show(
       pending ? t('main.login.signingInTo', { poiType: pending.poiType }) : t('main.login.restoringSession'),
       'loading',
@@ -1015,6 +1077,10 @@ function bootEditor(container) {
           console.warn('[auth] restore via authenticate_navme_account failed:', err);
         }
       }
+      if (projectMatch && String(loginData.poiType).trim().toLowerCase()
+        !== decodeURIComponent(projectMatch[1]).trim().toLowerCase()) {
+        throw new Error('This login does not have access to the requested project.');
+      }
 
       if (!loginData) {
         loginData = await authenticateLoginNavme({
@@ -1049,7 +1115,7 @@ function bootEditor(container) {
           poiType: loginData.poiType,
           organizationId: loginData.organizationId,
         },
-        { statusBar, formUI },
+        { statusBar, formUI, openingView },
       );
     } catch (err) {
       if (pending) clearPendingProjectLogin();
@@ -1057,10 +1123,16 @@ function bootEditor(container) {
       if (err instanceof AuthRejectedError) {
         clearProjectSession();
         clearAuthSession();
+        openingView?.remove();
         statusBar.show(err.message || t('main.login.failed'), 'error');
         formUI.enable();
         formUI.show();
         formUI.setError(err.message || (pending ? t('main.login.autoLoginFailed') : t('main.login.sessionRestoreFailed')));
+        return;
+      }
+      if (opening) {
+        opening.message.setAttribute('role', 'alert');
+        opening.message.textContent = err.message || t('session.restoreTemporarilyFailed');
         return;
       }
       // Network / server / map-load failure: the saved login is still valid, so
@@ -1646,6 +1718,24 @@ function bootEditor(container) {
     return meshResult;
   }
 
+  function showMatterportStatus(result, readyMessage) {
+    if (!result.browsingOnly) {
+      statusBar.show(readyMessage, 'success');
+      return;
+    }
+    const message = result.error || t('main.space3d.failedToLoad');
+    if (window.location.host === '127.0.0.1:3008' && message.startsWith('Matterport editing is blocked for')) {
+      const localProject = new URL(window.location.href);
+      localProject.hostname = 'localhost';
+      statusBar.show(
+        'Matterport editing is available on localhost:3008. Open the same project there and sign in if prompted.',
+        'error', 'Open Matterport editor on localhost', { url: localProject.href, label: 'Open this project on localhost' },
+      );
+      return;
+    }
+    statusBar.show(message, 'error', 'Matterport editing unavailable');
+  }
+
   async function loadMatterportAsMap(statusMessage = t('main.space3d.loading'), loadId = null, opts = {}) {
     const url = getActiveMatterportUrl();
     if (!url) return { ok: false, error: t('main.space3d.noLinkSaved') };
@@ -1752,13 +1842,8 @@ function bootEditor(container) {
         setTimeout(() => statusBar.hide(), 3200);
         return;
       }
-      statusBar.show(
-        result.browsingOnly
-          ? t('main.space3d.openWhitelistDomain')
-          : t('main.space3d.ready'),
-        result.browsingOnly ? 'error' : 'success',
-      );
-      setTimeout(() => statusBar.hide(), 2800);
+      showMatterportStatus(result, t('main.space3d.ready'));
+      if (!result.browsingOnly) setTimeout(() => statusBar.hide(), 2800);
       return;
     }
 
@@ -3157,15 +3242,10 @@ function bootEditor(container) {
     cancelBlockDraw();
     if (panelId !== 'stairs') stopStairsDraw();
 
-    document.body.classList.toggle('navme-logs-report-open', panelId === 'profile');
     if (mpModesEl) {
-      const showModes = isMatterportMapActive() && panelId !== 'profile';
+      const showModes = isMatterportMapActive();
       mpModesEl.hidden = !showModes;
       mpModesEl.classList.toggle('is-visible', showModes);
-    }
-    if (mpFloorsEl && panelId === 'profile') {
-      mpFloorsEl.hidden = true;
-      mpFloorsEl.classList.remove('is-visible');
     }
 
     if (panelId === 'profile') {
@@ -3228,17 +3308,43 @@ function bootEditor(container) {
   });
 
   async function onFormSubmit(creds, ctx) {
-    const { statusBar, formUI } = ctx;
+    const { statusBar, formUI, adminProjectEnvironment, projectFeatures, openingView } = ctx;
     formUI.disable();
     formUI.hide();
     statusBar.show(t('main.session.opening'), 'loading');
 
     try {
-      const environment = await fetchProjectEnvironment(creds.poiType, getProjectSession());
+      const admin = getSuperadminSession();
+      const account = getAuthSession();
+      const projectLogin = getProjectSession();
+      const rbacCredentials = admin ?? account ?? projectLogin;
+      let environment = adminProjectEnvironment;
+      if (!environment && rbacCredentials) {
+        const assignments = await listRbacProjects(rbacCredentials).catch((error) => {
+          if (!admin && !account && error.status === 401) return null;
+          throw error;
+        });
+        if (Array.isArray(assignments)) {
+          const projectScope = String(creds.poiType).trim().toLowerCase();
+          const assignment = assignments.find((row) =>
+            String(row.poi_type).trim().toLowerCase() === projectScope && row.permissions?.includes('PROJECT_EDIT'),
+          );
+          if (!assignment) {
+            window.location.assign(WORKSPACE_PATH);
+            return;
+          }
+          environment = assignment.environment_code;
+        }
+      }
+      environment ||= await fetchProjectEnvironment(creds.poiType, projectLogin);
       if (!(await confirmProductionProject(environment))) {
         clearPendingProjectLogin();
+        if (openingView) {
+          window.location.assign(admin ? '/access' : WORKSPACE_PATH);
+          return;
+        }
         clearProjectSession();
-        clearAuthSession();
+        if (!admin) clearAuthSession();
         statusBar.hide();
         formUI.enable();
         formUI.show();
@@ -3256,8 +3362,22 @@ function bootEditor(container) {
       });
       dashboard.syncTeamNavVisibility?.();
 
+      if (openingView) {
+        dashboard.element.inert = true;
+        dashboard.show();
+        openingView.classList.add('project-opening-banner');
+        container.append(openingView);
+      }
+
       statusBar.show(t('main.session.authenticating'), 'loading');
-      const authResult = await getM2MToken(creds.clientId, creds.clientSecret);
+      const featureRequest = projectFeatures !== undefined ? Promise.resolve(projectFeatures) : fetchProjectFeaturesByPoiType(creds.poiType, projectLogin).catch((err) => {
+        console.warn('[features] Could not load project features:', err);
+        return null;
+      });
+      const [authResult, loader] = await Promise.all([
+        getM2MToken(creds.clientId, creds.clientSecret, { signal: AbortSignal.timeout(20000) }),
+        createMapGltfLoader(),
+      ]);
       const token = authResult.token;
 
       statusBar.show(t('main.session.loading3dViewer'), 'loading');
@@ -3268,13 +3388,14 @@ function bootEditor(container) {
       }
       dashboard.show();
       initScene(dashboard.viewport);
+      dashboard.element.inert = false;
+      openingView?.remove();
       applySceneTheme(getTheme());
 
       statusBar.show(t('main.session.loadingPoisAndMedia'), 'loading');
       sessionToken = token;
       const loadId = beginMapMeshLoad();
       clearMapMeshLoaderCache();
-      const loader = await createMapGltfLoader();
       mapLoader = loader;
       activeMeshQuality = 'raw';
       splatMapMode = false;
@@ -3315,13 +3436,7 @@ function bootEditor(container) {
       syncNavToggleBtn();
 
       // Project feature flags → sidebar + map layers (superadmin session sees all)
-      try {
-        const featureRow = await fetchProjectFeaturesByPoiType(getPoiType(), getProjectSession());
-        applyProjectFeatureGates(featureRow, { bypass: hasSuperadminSession() });
-      } catch (err) {
-        console.warn('[features] Could not load project features:', err);
-        applyProjectFeatureGates(null, { bypass: hasSuperadminSession() });
-      }
+      applyProjectFeatureGates(await featureRequest, { bypass: hasSuperadminSession() });
       syncGeometricMeshBtn();
       syncNavmeshBtn(false);
       syncNavToggleBtn();
@@ -3359,13 +3474,8 @@ function bootEditor(container) {
           setTimeout(() => statusBar.hide(), 4200);
           return;
         }
-        statusBar.show(
-          mpResult.browsingOnly
-            ? t('main.space3d.openSdkNotWhitelisted')
-            : t('main.space3d.readyAddFromToolbar'),
-          mpResult.browsingOnly ? 'error' : 'success',
-        );
-        setTimeout(() => statusBar.hide(), 3200);
+        showMatterportStatus(mpResult, t('main.space3d.readyAddFromToolbar'));
+        if (!mpResult.browsingOnly) setTimeout(() => statusBar.hide(), 3200);
         return;
       }
 
@@ -3497,6 +3607,10 @@ function bootEditor(container) {
         mapLoader = null;
         activeMeshQuality = 'raw';
         formUI.enable();
+        if (openingView) {
+          if (err.name === 'TimeoutError') throw new Error('The map service timed out. Try opening the project again.');
+          throw err;
+        }
         dashboard.hide();
         formUI.show();
         return;

@@ -15,15 +15,47 @@ export function createStatusBar(container) {
 
   const dot = bar.querySelector('.dot');
   const text = bar.querySelector('.text');
+  const details = document.createElement('details');
+  details.className = 'status-details';
+  details.hidden = true;
+  const summary = document.createElement('summary');
+  const panel = document.createElement('div');
+  panel.className = 'status-details-panel';
+  const explanation = document.createElement('p');
+  const action = document.createElement('a');
+  action.hidden = true;
+  panel.append(explanation, action);
+  details.append(summary, panel);
+  bar.append(details);
+  details.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !details.open) return;
+    details.open = false;
+    summary.focus();
+    event.stopPropagation();
+  });
 
   return {
-    /** @param {string} msg @param {'loading'|'success'|'error'} type */
-    show(msg, type = 'loading') {
+    /** @param {string} msg @param {'loading'|'success'|'error'} type @param {string} [shortLabel]
+     * @param {{url: string, label: string}} [link]
+     */
+    show(msg, type = 'loading', shortLabel, link) {
       dot.className = `dot ${type}${type === 'loading' ? ' pulse' : ''}`;
-      text.textContent = msg;
+      text.hidden = Boolean(shortLabel);
+      text.textContent = shortLabel ? '' : msg;
+      details.hidden = !shortLabel;
+      if (!shortLabel || explanation.textContent !== msg) details.open = false;
+      summary.textContent = shortLabel || '';
+      explanation.textContent = shortLabel ? msg : '';
+      action.hidden = !link;
+      if (link) {
+        action.href = link.url;
+        action.textContent = link.label;
+      }
+      bar.title = msg;
       bar.classList.remove('hidden');
     },
     hide() {
+      details.open = false;
       bar.classList.add('hidden');
     },
   };

@@ -56,9 +56,9 @@ export async function loadRawMapMesh(token, mapOrSetCode, callbacks = {}) {
 
   for (let i = 0; i < plan.length; i++) {
     const row = plan[i];
-    const rawKey = row.plainKey || row.fallbackKey;
-    if (!rawKey) {
-      console.warn(`[map-loader] ${row.mapCode}: no raw mesh key`);
+    const meshKeys = new Set([row.plainKey, row.fallbackKey, row.texturedKey].filter(Boolean));
+    if (!meshKeys.size) {
+      console.warn(`[map-loader] ${row.mapCode}: no mesh key`);
       continue;
     }
 
@@ -71,7 +71,7 @@ export async function loadRawMapMesh(token, mapOrSetCode, callbacks = {}) {
       basePct,
     );
 
-    const rawBuffer = await downloadMeshByKey(token, rawKey, (loaded, total) => {
+    const reportProgress = (loaded, total) => {
       onDownloadProgress?.(loaded, total, 'raw');
       if (total) {
         const local = Math.round((loaded / total) * (70 / Math.max(totalMaps, 1)));
@@ -90,10 +90,16 @@ export async function loadRawMapMesh(token, mapOrSetCode, callbacks = {}) {
           Math.min(88, basePct + local),
         );
       }
-    });
+    };
+
+    let rawBuffer = null;
+    for (const key of meshKeys) {
+      rawBuffer = await downloadMeshByKey(token, key, reportProgress);
+      if (rawBuffer) break;
+    }
 
     if (!rawBuffer) {
-      console.warn(`[map-loader] ${row.mapCode}: raw download failed`);
+      console.warn(`[map-loader] ${row.mapCode}: mesh download failed`);
       continue;
     }
 

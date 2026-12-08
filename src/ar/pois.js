@@ -602,22 +602,7 @@ export async function addPOIWithDb(
     expected_normal_y: expectedNormal.y,
     expected_normal_z: expectedNormal.z,
   };
-  let inserted;
-  try {
-    inserted = await insertPoiRow(insertBody);
-  } catch (err) {
-    // Migration not applied yet — still place the POI; tilt kept in memory only.
-    const msg = String(err?.message || err || '');
-    if (/expected_normal/i.test(msg) || /column/i.test(msg)) {
-      const { expected_normal_x, expected_normal_y, expected_normal_z, ...rest } = insertBody;
-      void expected_normal_x;
-      void expected_normal_y;
-      void expected_normal_z;
-      inserted = await insertPoiRow(rest);
-    } else {
-      throw err;
-    }
-  }
+  const inserted = await insertPoiRow(insertBody);
   const row = Array.isArray(inserted) ? inserted[0] : inserted;
   const normalized = normalizePoiRow(row, categoryIds);
   normalized.translate_name = Boolean(translateName);
@@ -774,23 +759,7 @@ export async function savePoiToDb(
   syncSourceLanguage(payload, poi, 'poi_name', 'poi_names', 'name_langs', poi.poi_name);
   syncSourceLanguage(payload, poi, 'description', 'descriptions', 'description_langs', poi.description);
 
-  await updatePoiRow(poi.id, payload).catch(async (err) => {
-    const msg = String(err?.message || err || '');
-    if (/expected_normal/i.test(msg) || /column/i.test(msg)) {
-      const {
-        expected_normal_x: _nx,
-        expected_normal_y: _ny,
-        expected_normal_z: _nz,
-        ...rest
-      } = payload;
-      void _nx;
-      void _ny;
-      void _nz;
-      await updatePoiRow(poi.id, rest);
-      return;
-    }
-    throw err;
-  });
+  await updatePoiRow(poi.id, payload);
   poi.expected_normal_x = expectedNormal.x;
   poi.expected_normal_y = expectedNormal.y;
   poi.expected_normal_z = expectedNormal.z;

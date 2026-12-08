@@ -18,6 +18,7 @@ export const DEMO_LOGINS = [
 const SESSION_KEY = 'navme_local_demo_session';
 
 export function isDemoLoginEnabled() {
+  if (typeof window === 'undefined' || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return false;
   const enabled = String(import.meta.env?.VITE_ENABLE_DEMO_LOGIN ?? '').trim().toLowerCase();
   return enabled === 'true' || enabled === '1';
 }

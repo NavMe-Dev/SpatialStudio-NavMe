@@ -7,11 +7,12 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "vite",
-    "dev:dashboard": "vite",
-    "dev:matterpak": "vite --config matterpak-twin/vite.config.js",
-    "build": "vite build",
-    "preview": "vite preview",
+    "dev": "vite --configLoader runner",
+    "dev:dashboard": "vite --configLoader runner",
+    "dev:matterpak": "vite --config matterpak-twin/vite.config.js --configLoader runner",
+    "build": "vite build --configLoader runner",
+    "preview": "vite preview --configLoader runner",
+    "preview:demo": "node scripts/preview-local-demo.mjs",
     "test": "node --test \"tests/**/*.test.mjs\""
   },
   "dependencies": {

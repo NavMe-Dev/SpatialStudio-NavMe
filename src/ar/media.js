@@ -3,7 +3,10 @@ import { pickBillboardFields, billboardMediaUrl, billboardTextForLanguage } from
 import { getLanguage, onLanguageChange } from '../config/i18n.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { fetchAllMedia, insertMediaRow, updateMediaRow, deleteMediaRow, getSupabaseUrl } from '../services/supabase.js';
+import { fetchAllMedia, fetchAuthorizedMatterportMaps, insertMediaRow, updateMediaRow, deleteMediaRow, getSupabaseUrl } from '../services/supabase.js';
+import { getPoiType } from '../config/poi-session.js';
+import { getProjectSession } from '../config/project-session.js';
+import { getSuperadminSession } from '../config/superadmin.js';
 import { logUserActivity, rememberEntitiesXyz } from '../services/user-logs.js';
 import { isMatterportMediaRow } from '../services/matterport-url.js';
 import { getForceGeometricMesh } from '../config/map-view-preference.js';
@@ -61,8 +64,16 @@ export function normalizeMediaRow(row) {
 
 export async function hydrateMediaFromSupabase() {
   mediaData.length = 0;
-  const rows = await fetchAllMedia();
-  rows.forEach((row) => mediaData.push(normalizeMediaRow(row)));
+  const [rows, maps] = await Promise.all([
+    fetchAllMedia(),
+    fetchAuthorizedMatterportMaps(getPoiType(), getSuperadminSession() ?? getProjectSession()),
+  ]);
+  // Map rows can be hidden by the ordinary media policy. Prefer the verified
+  // map response while keeping the project’s existing media overlays.
+  const mapIds = new Set(maps.map((row) => String(row.id)));
+  [...maps, ...rows.filter((row) => !mapIds.has(String(row.id)))].forEach((row) => {
+    mediaData.push(normalizeMediaRow(row));
+  });
   rememberEntitiesXyz('media', mediaData);
 }
 

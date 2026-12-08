@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
-    rel="stylesheet"
+    rel="stylesheet" media="print" onload="this.media='all'"
   />
   <script>
     (function () {
@@ -38,6 +38,24 @@
 </head>
 <body>
   <div id="app"></div>
-  <script type="module" src="/src/main.js"></script>
+  <div id="app-startup" role="status" style="position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:2rem;background:#101b2c;color:#f4f7ff;font:16px system-ui,sans-serif">
+    <p id="app-startup-message">Opening NavMe Spatial Studio…</p>
+    <a id="app-startup-back" href="/access" style="color:#b4d6ff" hidden>Back to Projects</a>
+  </div>
+  <script>
+    const startup = document.getElementById('app-startup');
+    function showStartupError() {
+      if (!startup.isConnected) return;
+      startup.setAttribute('role', 'alert');
+      document.getElementById('app-startup-message').textContent =
+        'NavMe Spatial Studio could not start. Reload the page to retry.';
+      document.getElementById('app-startup-back').hidden = false;
+    }
+    window.addEventListener('error', (event) => {
+      if (event.error || event.target?.tagName === 'SCRIPT') showStartupError();
+    }, true);
+    setTimeout(showStartupError, 20000);
+  </script>
+  <script type="module" src="/src/bootstrap.js"></script>
 </body>
 </html>

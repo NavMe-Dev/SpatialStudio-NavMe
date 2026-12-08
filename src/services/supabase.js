@@ -1,4 +1,5 @@
 import { pickBillboardFields } from './billboard-translations.js';
+import { mutatePoiWithSchemaFallback } from './poi-schema-compat.js';
 /**
  * Supabase REST client — metadigilabs NavMe Suhashouse (`navme_*` tables).
  *
@@ -96,18 +97,52 @@ function withOwnershipQuery(path) {
   return extra ? `${path}${extra}` : path;
 }
 
-async function callRpc(name, payload) {
+async function callRpc(name, payload, signal) {
   ensureConfig();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: baseHeaders,
     body: JSON.stringify(payload),
+    signal,
   });
   if (!res.ok) {
     const t = await res.text().catch(() => '');
-    throw new Error(`Database ${res.status}: ${t || res.statusText}`);
+    const error = new Error(`Database ${res.status}: ${t || res.statusText}`);
+    error.status = res.status;
+    try { error.code = JSON.parse(t)?.code; } catch { /* A non-JSON response has no RPC code. */ }
+    throw error;
   }
   return parseJsonResponse(res, 'Database');
+}
+
+export async function listRbacProjects({ email, password }) {
+  try {
+    return await callRpc('rbac_list_my_projects', { p_email: email, p_password: password });
+  } catch (error) {
+    if (error.code === 'PGRST202') return null;
+    throw error;
+  }
+}
+
+export async function openAssignedProject({ email, password }, projectName) {
+  try {
+    return await callRpc('rbac_open_assigned_project', {
+      p_email: email,
+      p_password: password,
+      p_project_name: projectName,
+    }, AbortSignal.timeout(15000));
+  } catch (error) {
+    if (error.code === 'PGRST202') return null;
+    throw error;
+  }
+}
+
+export function manageRbacAccess({ email, password }, action, data = {}) {
+  return callRpc('rbac_admin_manage', { p_email: email, p_password: password, p_action: action, p_data: data });
+}
+
+export function acceptRbacInvitation({ token, password, displayName }) {
+  return callRpc('rbac_accept_invitation', { p_token: token, p_password: password, p_display_name: displayName });
 }
 
 /**
@@ -367,7 +402,8 @@ export function insertPoiRow(body) {
   if (!poiType) {
     throw new Error('POI session is missing category context.');
   }
-  return mutate(
+  return mutatePoiWithSchemaFallback(
+    mutate,
     'POST',
     'navme_pois',
     withOwnershipInsert({
@@ -381,7 +417,7 @@ export function insertPoiRow(body) {
 }
 
 export function updatePoiRow(id, data) {
-  return mutate('PATCH', `navme_pois?id=eq.${id}`, data);
+  return mutatePoiWithSchemaFallback(mutate, 'PATCH', `navme_pois?id=eq.${id}`, data);
 }
 
 export function deletePoiRow(id) {
@@ -660,6 +696,32 @@ export function deleteFacilityRow(id) {
 }
 
 // ——— Media (`navme_media`) ———
+
+export function adminProjectMatterport(projectId, credentials, modelId = null) {
+  const email = String(credentials?.email ?? '').trim();
+  const password = String(credentials?.password ?? '');
+  if (!email || !password) throw new Error('Superadmin credentials are required.');
+  return callRpc('admin_project_matterport', {
+    p_admin_email: email,
+    p_admin_password: password,
+    p_project_id: String(projectId),
+    p_model_id: modelId,
+  });
+}
+
+export async function fetchAuthorizedMatterportMaps(poiType, credentials) {
+  if (!poiType || !credentials) return [];
+  try {
+    return await callRpc('project_get_matterport_map', {
+      p_email: credentials.email, p_password: credentials.password, p_poi_type: poiType,
+    }, AbortSignal.timeout(8000));
+  } catch (error) {
+    if (error.code !== 'PGRST202' && error.status !== 401 && error.status !== 403) {
+      console.warn('[space-map] Could not check the saved project map:', error);
+    }
+    return [];
+  }
+}
 
 
 function mediaFilterParams({ poiType, mediaType, isActive, search, ownership } = {}) {
@@ -1116,14 +1178,14 @@ export const PROJECT_FEATURE_FIELDS = [
 ];
 
 /** All project logins except the superadmin row. */
-export async function fetchProjectLogins(adminCredentials = {}) {
+export async function fetchProjectLogins(adminCredentials = {}, { signal } = {}) {
   const email = String(adminCredentials.email ?? '').trim();
   const password = String(adminCredentials.password ?? '');
   if (!email || !password) throw new Error('Superadmin credentials are required.');
   const rows = await callRpc('admin_list_project_logins', {
     p_email: email,
     p_password: password,
-  });
+  }, signal);
   return (Array.isArray(rows) ? rows : []).filter(
     (row) => String(row.email ?? '').trim().toLowerCase() !== 'superadmin@navme.space',
   );

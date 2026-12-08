@@ -6,7 +6,7 @@
  *
  * Mesh keys: prefers TexturedMesh / textured GLB over wireframe or navmesh assets.
  */
-import { multisetApiUrl, multisetFetch } from './multiset-origin.js';
+import { multisetApiUrl, multisetFetch, usesLocalMultisetProxy } from './multiset-origin.js';
 import { parseJsonResponse } from '../utils/parse-json-response.js';
 
 // Default to textured meshes so maps render with their authored colors.
@@ -571,22 +571,24 @@ async function tryDownload(token, key, onProgress) {
     return null;
   }
 
-  if (
-    downloadUrl.startsWith('https://prod-multiset.s3-accelerate.amazonaws.com') ||
-    downloadUrl.startsWith('https://prod-multiset.s3.amazonaws.com')
-  ) {
-    if (import.meta.env.DEV) {
-      downloadUrl = downloadUrl.replace(
-        'https://prod-multiset.s3-accelerate.amazonaws.com',
-        '/s3-proxy',
-      ).replace(
-        'https://prod-multiset.s3.amazonaws.com',
-        '/s3-proxy',
-      );
-    }
+  if (usesLocalMultisetProxy()) {
+    downloadUrl = downloadUrl.replace(
+      /^https:\/\/prod-multiset\.s3-accelerate\.amazonaws\.com(?=\/)/,
+      '/s3-proxy',
+    ).replace(
+      /^https:\/\/prod-multiset\.s3\.amazonaws\.com(?=\/)/,
+      '/s3-standard-proxy',
+    );
   }
 
-  const glbRes = await fetch(downloadUrl);
+  let glbRes;
+  try {
+    glbRes = await fetch(downloadUrl);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    console.warn('Could not connect to map storage. Trying the next available mesh.');
+    return null;
+  }
   if (!glbRes.ok) {
     console.warn(`GLB download failed (${glbRes.status})`);
     return null;

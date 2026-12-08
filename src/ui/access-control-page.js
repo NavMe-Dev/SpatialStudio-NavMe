@@ -16,6 +16,7 @@ import {
   deleteProjectFeaturesAdmin,
   fetchAllMedia,
   fetchProjectMatterportScans,
+  adminProjectMatterport,
   insertMediaRow,
   updateMediaRow,
   deleteMediaRow,
@@ -24,6 +25,7 @@ import {
   projectAdminUpsertSubAdmin,
 } from '../services/supabase.js';
 import { uploadProjectMedia, deleteProjectMediaFile } from '../services/media-storage.js';
+import { ensureProjectTeamAssignment, initProjectAssignments, initRbacManagement } from './rbac-management.js';
 import { classifyMediaFile, storagePathFromPublicUrl, NAVMESH_MIME } from '../utils/media-files.js';
 import {
   isSuperadminCredentials,
@@ -73,8 +75,7 @@ import {
   iconFacilityColor,
   iconTreasure,
 } from './icons.js';
-import { getDefaultOrganizationId } from '../config/organization.js';
-import { setPendingProjectLogin } from '../config/project-login-bridge.js';
+import { ADMIN_PROJECT_SELECTION_KEY, projectEditorPath } from '../app-routes.js';
 import { PROJECT_ENVIRONMENTS, projectEnvironment, projectEnvironmentLabel } from '../config/project-environment.js';
 import { confirmProductionProject } from './production-warning.js';
 import { parseDbBool } from '../utils/parse-db-bool.js';
@@ -82,7 +83,7 @@ import { MULTISET_MAP } from '../config/spacecheck-access.js';
 import { NAVME_LANGUAGES } from '../config/languages.js';
 import { showToast } from './toast.js';
 import { openSplatViewerModal } from './splat-viewer-modal.js';
-import { parseMatterportModelId, isMatterportMediaRow, matterportThumbnailUrl, MATTERPORT_MIME } from '../services/matterport-url.js';
+import { parseMatterportModelId, isMatterportMediaRow, matterportThumbnailUrl } from '../services/matterport-url.js';
 import { logUserActivity } from '../services/user-logs.js';
 import {
   generateQrDataUrl,
@@ -102,7 +103,8 @@ function languageSwitcherHtml() {
   return `<select class="topbar-action-btn topbar-lang-select" id="access-language-select" aria-label="${label}" title="${label}">${options}</select>`;
 }
 
-const DETAIL_SECTIONS = ['admins', 'features', 'assets', 'logs'];
+const ASSET_SECTIONS = ['splats', 'space', 'navmesh'];
+const DETAIL_SECTIONS = ['admins', 'features', 'assets', ...ASSET_SECTIONS, 'logs'];
 
 const ACCESS_UI_FEATURES = [
   {
@@ -311,6 +313,11 @@ export function initAccessControlPage(container) {
     <header class="access-topbar float-glass">
       <img src="/NavMe_wb.png" alt="${BRAND_NAME}" class="topbar-logo-img" />
       <div class="access-topbar-copy">
+        <button type="button" class="access-back-btn btn-ripple-host" id="access-back-btn">
+          <span class="access-icon-slot" aria-hidden="true">${iconArrowLeft()}</span>
+          <span>${t('accessControl.detail.allProjectTenants')}</span>
+        </button>
+        <span class="access-detail-crumb" aria-hidden="true">${iconChevronRight()}</span>
         <h1 id="access-page-title">Project Access Control</h1>
         <p class="access-subtitle" id="access-page-subtitle">Manage projects across Production, Dev and POC environments</p>
       </div>
@@ -361,6 +368,10 @@ export function initAccessControlPage(container) {
               <span class="access-hud-orb">${iconEditor3d()}</span>
               <span class="access-hud-label">${t('accessControl.hud.tenants')}</span>
             </button>
+            <button type="button" class="access-hud-node btn-ripple-host" data-hud="rbac">
+              <span class="access-hud-orb">${iconUsers()}</span>
+              <span class="access-hud-label">Users &amp; Access</span>
+            </button>
             <a class="access-hud-node" href="/analytics">
               <span class="access-hud-orb">${iconBarChart()}</span>
               <span class="access-hud-label">${t('dashboard.sidebar.userAnalytics')}</span>
@@ -397,6 +408,8 @@ export function initAccessControlPage(container) {
               <div class="access-card-grid" id="access-card-grid" role="list"></div>
             </section>
 
+            <section class="access-view hidden" id="access-rbac-view"></section>
+
             <section class="access-view access-view--logs hidden" id="access-logs-view">
               <div class="access-feature-panel float-glass access-user-logs-panel access-user-logs-panel--page">
                 <div class="access-feature-panel-head access-user-logs-head">
@@ -412,10 +425,13 @@ export function initAccessControlPage(container) {
         </div>
 
         <section class="access-view access-view--detail hidden" id="access-detail-view">
-          <button type="button" class="access-back-btn btn-ripple-host" id="access-back-btn">
-            <span class="access-icon-slot" aria-hidden="true">${iconArrowLeft()}</span>
-            <span>${t('accessControl.detail.allProjectTenants')}</span>
-          </button>
+          <nav class="access-settings-rail" aria-label="Project administration">
+            <a class="access-settings-brand" href="/access"><img src="${import.meta.env.BASE_URL}navme-site-logo.png" width="30" height="30" alt="" /> <strong>${BRAND_NAME}</strong></a>
+            <a href="/access" aria-current="page">${iconEditor3d()} <span>${t('accessControl.hud.tenants')}</span></a>
+            <a href="/access?view=rbac">${iconUsers()} <span>Users &amp; Access</span></a>
+            <a href="/analytics">${iconBarChart()} <span>${t('dashboard.sidebar.userAnalytics')}</span></a>
+            <a href="/access?view=logs">${iconLogs()} <span>${t('accessControl.hud.userLogs')}</span></a>
+          </nav>
           <div class="access-detail-hero float-glass" id="access-detail-hero"></div>
 
           <div class="access-detail-shell" id="access-detail-shell">
@@ -423,11 +439,11 @@ export function initAccessControlPage(container) {
               <div class="access-hud-rail" aria-hidden="true"></div>
               <button type="button" class="access-hud-node btn-ripple-host is-active" data-detail="admins" aria-current="page">
                 <span class="access-hud-orb">${iconUsers()}</span>
-                <span class="access-hud-label">${t('accessControl.hud.admins')}</span>
+                <span class="access-hud-label">Team &amp; Access</span>
               </button>
               <button type="button" class="access-hud-node btn-ripple-host" data-detail="features">
                 <span class="access-hud-orb">${iconGlobe()}</span>
-                <span class="access-hud-label">${t('accessControl.hud.features')}</span>
+                <span class="access-hud-label">${t('accessControl.featuresPanel.heading')}</span>
               </button>
               <button type="button" class="access-hud-node btn-ripple-host" data-detail="assets">
                 <span class="access-hud-orb">${iconBox()}</span>
@@ -442,16 +458,17 @@ export function initAccessControlPage(container) {
             <div class="access-detail-body">
               <div class="access-detail-pane" data-detail-pane="admins">
           <div class="access-feature-panel float-glass" id="access-project-admin-panel">
-            <div class="access-feature-panel-head">
-              <h2>${t('accessControl.admins.heading')}</h2>
-              <p>${t('accessControl.admins.desc')}</p>
+            <div class="access-feature-panel-head access-settings-heading">
+              <span class="access-settings-icon" aria-hidden="true">${iconUsers()}</span>
+              <div><h2>Project Team &amp; Access</h2>
+              <p>Manage assigned users, project admins, and sub-admins.</p></div>
             </div>
             <div class="access-project-admin-body" id="access-project-admin-body">
-              <div class="access-cred-stack" id="access-tenant-cred-card"></div>
-              <p class="access-project-admin-current" id="access-project-admin-current">${t('accessControl.common.loading')}</p>
-              <div class="access-cred-stack" id="access-admin-cred-card"></div>
+              <div id="access-assigned-users" aria-live="polite"></div>
+              <details class="access-team-details access-team-card" open>
+                <summary><span class="access-settings-icon" aria-hidden="true">${iconEditor3d()}</span><span><strong>Project Login Details</strong><small>Set or update the primary project admin login.</small></span></summary>
               <form class="access-team-form" id="access-project-admin-form">
-                <h3 class="access-team-form-title">${t('accessControl.admins.assignFormTitle')}</h3>
+                <p class="access-field-help">This sets the primary admin and password for this project. To keep an existing user’s password, assign their account above.</p>
                 <div class="access-team-form-grid">
                   <div class="form-group">
                     <label for="access-admin-email">${t('accessControl.admins.adminEmailLabel')}</label>
@@ -470,8 +487,16 @@ export function initAccessControlPage(container) {
                   <span>${t('accessControl.admins.saveProjectAdmin')}</span>
                 </button>
               </form>
+                <details class="access-team-credentials">
+                  <summary>View saved login details</summary>
+                  <p class="access-project-admin-current" id="access-project-admin-current">${t('accessControl.common.loading')}</p>
+                  <div class="access-cred-stack" id="access-tenant-cred-card"></div>
+                  <div class="access-cred-stack" id="access-admin-cred-card"></div>
+                </details>
+              </details>
+              <details class="access-team-details access-team-card">
+                <summary><span class="access-settings-icon" aria-hidden="true">${iconUsers()}</span><span><strong>${t('accessControl.admins.addSubAdminTitle')}</strong><small>Create or assign a sub-admin for this project.</small></span></summary>
               <form class="access-team-form access-team-form--sub" id="access-subadmin-form">
-                <h3 class="access-team-form-title">${t('accessControl.admins.addSubAdminTitle')}</h3>
                 <p class="access-field-help">${t('accessControl.admins.subAdminHelp')}</p>
                 <div class="access-team-form-grid">
                   <div class="form-group">
@@ -492,6 +517,7 @@ export function initAccessControlPage(container) {
                   <span>${t('accessControl.admins.addSubAdmin')}</span>
                 </button>
               </form>
+              </details>
               <div class="access-subadmin-list" id="access-subadmin-list"></div>
             </div>
           </div>
@@ -499,11 +525,13 @@ export function initAccessControlPage(container) {
 
               <div class="access-detail-pane hidden" data-detail-pane="features">
           <div class="access-feature-panel float-glass" id="access-features-panel">
-            <div class="access-feature-panel-head">
-              <h2>${t('accessControl.featuresPanel.heading')}</h2>
-              <p>${t('accessControl.featuresPanel.desc')}</p>
+            <div class="access-feature-panel-head access-settings-heading">
+              <span class="access-settings-icon" aria-hidden="true">${iconGlobe()}</span>
+              <div><h2>${t('accessControl.featuresPanel.heading')}</h2>
+              <p>${t('accessControl.featuresPanel.desc')}</p></div>
             </div>
             <div class="access-experience-urls" id="access-experience-urls">
+              <h3 class="access-settings-card-heading">${iconNavigate()} Experience URLs</h3>
               <div class="form-group access-form-group">
                 <label for="access-project-url">${t('accessControl.urls.projectUrlLabel')}</label>
                 <div class="access-dialog-field-row">
@@ -531,6 +559,11 @@ export function initAccessControlPage(container) {
                 <span>${t('accessControl.urls.saveExperienceUrls')}</span>
               </button>
             </div>
+            <div class="access-settings-heading access-settings-features-heading">
+              <span class="access-settings-icon" aria-hidden="true">${iconBox()}</span>
+              <h3>App Features</h3>
+              <span class="access-chip access-chip--status" id="access-app-features-count"></span>
+            </div>
             <div class="access-switch-list" id="access-switch-list"></div>
           </div>
           <div class="access-feature-panel access-language-panel float-glass hidden" id="access-language-panel">
@@ -543,7 +576,12 @@ export function initAccessControlPage(container) {
               </div>
 
               <div class="access-detail-pane hidden" data-detail-pane="assets">
-          <div class="access-feature-panel access-splat-panel float-glass" id="access-splat-panel">
+          <nav class="access-map-load-tabs" aria-label="${t('accessControl.hud.mapLoad')}">
+            <button type="button" data-asset-section="splats" aria-controls="access-splat-panel">${iconBox()} ${t('accessControl.assets.splat.heading')}</button>
+            <button type="button" data-asset-section="space" aria-controls="access-matterport-panel">${iconEditor3d()} ${t('accessControl.assets.space.heading')}</button>
+            <button type="button" data-asset-section="navmesh" aria-controls="access-navmesh-panel">${iconNavigate()} ${t('accessControl.assets.navmesh.heading')}</button>
+          </nav>
+          <div class="access-feature-panel access-splat-panel float-glass" id="access-splat-panel" data-asset-pane="splats">
             <div class="access-feature-panel-head access-splat-panel-head">
               <div class="access-splat-panel-copy">
                 <h2>${t('accessControl.assets.splat.heading')}</h2>
@@ -561,7 +599,7 @@ export function initAccessControlPage(container) {
             <div class="access-splat-list" id="access-splat-list"></div>
           </div>
 
-          <div class="access-feature-panel access-splat-panel float-glass" id="access-matterport-panel">
+          <div class="access-feature-panel access-splat-panel float-glass" id="access-matterport-panel" data-asset-pane="space">
             <div class="access-feature-panel-head access-splat-panel-head">
               <div class="access-splat-panel-copy">
                 <h2>${t('accessControl.assets.space.heading')}</h2>
@@ -585,6 +623,9 @@ export function initAccessControlPage(container) {
                 <button type="button" class="access-save-btn btn-ripple-host" id="access-matterport-save-btn">
                   <span>${t('accessControl.assets.space.saveLink')}</span>
                 </button>
+                <button type="button" class="access-action-btn btn-ripple-host" id="access-matterport-preview-btn">
+                  Preview Matterport
+                </button>
                 <button type="button" class="access-action-btn btn-ripple-host" id="access-matterport-clear-btn">
                   <span>${t('accessControl.common.clear')}</span>
                 </button>
@@ -594,7 +635,7 @@ export function initAccessControlPage(container) {
             </div>
           </div>
 
-          <div class="access-feature-panel access-splat-panel float-glass" id="access-navmesh-panel">
+          <div class="access-feature-panel access-splat-panel float-glass" id="access-navmesh-panel" data-asset-pane="navmesh">
             <div class="access-feature-panel-head access-splat-panel-head">
               <div class="access-splat-panel-copy">
                 <h2>${t('accessControl.assets.navmesh.heading')}</h2>
@@ -811,6 +852,7 @@ export function initAccessControlPage(container) {
   const hudEl = page.querySelector('#access-hud');
   const gridView = page.querySelector('#access-grid-view');
   const logsView = page.querySelector('#access-logs-view');
+  const rbacView = page.querySelector('#access-rbac-view');
   const detailView = page.querySelector('#access-detail-view');
   const detailHudEl = page.querySelector('#access-detail-hud');
   const detailPanes = () => detailView?.querySelectorAll('[data-detail-pane]') ?? [];
@@ -1031,6 +1073,7 @@ export function initAccessControlPage(container) {
     const adminCard = page.querySelector('#access-admin-cred-card');
     renderTenantCredCard();
     if (!currentEl || !listEl || !activeLogin) return;
+    const project = activeLogin;
     const creds = adminCreds();
     if (!creds) {
       currentEl.textContent = t('accessControl.admins.signInToManage');
@@ -1045,8 +1088,9 @@ export function initAccessControlPage(container) {
       const members = await adminListProjectMembers({
         email: creds.email,
         password: creds.password,
-        poiType: String(activeLogin.poi_type ?? ''),
+        poiType: String(project.poi_type ?? ''),
       });
+      if (activeLogin !== project) return;
       const admin = members.find((m) => String(m.role) === 'project_admin' && m.is_active);
       const subs = members.filter((m) => String(m.role) === 'sub_admin');
       currentEl.textContent = admin
@@ -1168,26 +1212,14 @@ export function initAccessControlPage(container) {
   }
 
   function launchProjectEditor(login) {
-    const email = String(login.email ?? '').trim();
-    const password = String(login.password ?? '');
     const poiType = String(login.poi_type ?? '').trim();
-    const mapCode = String(login.map_code ?? '').trim();
-    if (!email || !password) {
-      showToast(t('accessControl.toast.missingLoginEmailOrPassword'), 'error');
-      return;
-    }
-    if (!poiType || !mapCode) {
+    if (!poiType || !String(login.map_code ?? '').trim()) {
       showToast(t('accessControl.toast.missingPoiTypeOrMapCode'), 'error');
       return;
     }
-    setPendingProjectLogin({
-      email,
-      password,
-      poiType,
-      mapCode,
-      organizationId: getDefaultOrganizationId(),
-    });
-    window.location.href = '/';
+    const path = projectEditorPath(poiType);
+    sessionStorage.setItem(ADMIN_PROJECT_SELECTION_KEY, JSON.stringify({ path, id: String(login.id) }));
+    window.location.assign(path);
   }
 
   let selectedEnvironment = 'total';
@@ -1243,23 +1275,43 @@ export function initAccessControlPage(container) {
 
   function setDetailSection(section, { updateUrl = true } = {}) {
     const next = DETAIL_SECTIONS.includes(section) ? section : 'admins';
+    const assetSection = next === 'assets' ? 'splats' : ASSET_SECTIONS.includes(next) ? next : null;
     detailHudEl?.querySelectorAll('[data-detail]').forEach((node) => {
-      const on = node.dataset.detail === next;
+      const on = node.dataset.detail === (assetSection ? 'assets' : next);
       node.classList.toggle('is-active', on);
       if (on) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
     });
     detailPanes().forEach((pane) => {
-      pane.classList.toggle('hidden', pane.dataset.detailPane !== next);
+      pane.classList.toggle('hidden', pane.dataset.detailPane !== (assetSection ? 'assets' : next));
+    });
+    detailView.querySelectorAll('[data-asset-pane]').forEach((pane) => {
+      pane.hidden = pane.dataset.assetPane !== assetSection;
+    });
+    detailView.querySelectorAll('[data-asset-section]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.assetSection === assetSection));
     });
     if (updateUrl && activeLogin) {
       const url = new URL(window.location.href);
       url.searchParams.set('project', String(activeLogin.poi_type ?? ''));
       if (next === 'admins') url.searchParams.delete('section');
       else url.searchParams.set('section', next);
-      history.replaceState({ view: 'detail', id: activeLogin.id, section: next }, '', url.pathname + url.search);
+      history.replaceState({ ...history.state, view: 'detail', id: activeLogin.id, section: next }, '', url.pathname + url.search);
     }
-    if (next === 'logs' && activeLogin) {
+    const project = activeLogin;
+    const reportLoadError = (error) => {
+      if (activeLogin === project) showToast(String(error?.message ?? error), 'error');
+    };
+    if (next === 'admins') {
+      void loadProjectAdminMembers().catch(reportLoadError);
+      const assignments = page.querySelector('#access-assigned-users');
+      if (assignments && project) void initProjectAssignments(assignments, project);
+    } else if (assetSection) {
+      const load = { splats: loadActiveSplats, space: loadActiveMatterport, navmesh: loadActiveNavmeshes }[assetSection];
+      void load().catch(reportLoadError);
+    } else if (next === 'features' && isFeatureEnabled(activeFeatures, 'languages')) {
+      void loadActiveLanguages().catch(reportLoadError);
+    } else if (next === 'logs' && activeLogin) {
       void loadUserLogsFeed(page.querySelector('#access-project-logs'), {
         poiType: String(activeLogin.poi_type ?? ''),
         global: false,
@@ -1271,6 +1323,7 @@ export function initAccessControlPage(container) {
   function hideAllViews() {
     gridView.classList.add('hidden');
     logsView.classList.add('hidden');
+    rbacView.classList.add('hidden');
     detailView.classList.add('hidden');
   }
 
@@ -1286,6 +1339,7 @@ export function initAccessControlPage(container) {
     pageSubtitle.textContent = 'Manage projects across Production, Dev and POC environments';
     const url = new URL(window.location.href);
     url.searchParams.delete('project');
+    url.searchParams.delete('section');
     url.searchParams.delete('view');
     history.replaceState({ view: 'grid' }, '', url.pathname + url.search);
     renderCards();
@@ -1304,13 +1358,33 @@ export function initAccessControlPage(container) {
     pageSubtitle.textContent = t('accessControl.logs.activityAcrossAllProjects');
     const url = new URL(window.location.href);
     url.searchParams.delete('project');
+    url.searchParams.delete('section');
     url.searchParams.set('view', 'logs');
     history.replaceState({ view: 'logs' }, '', url.pathname + url.search);
     void loadUserLogsFeed(page.querySelector('#access-global-logs'), { global: true });
     scrollToTop();
   }
 
-  async function showDetailView(login) {
+  function showRbacView({ pushHistory = false } = {}) {
+    activeLogin = null;
+    hideAllViews();
+    shellEl?.classList.remove('hidden');
+    rbacView.classList.remove('hidden');
+    setHudActive('rbac');
+    pageTitle.textContent = 'Users & Access';
+    pageSubtitle.textContent = 'Manage accounts, roles, and project assignments';
+    const url = new URL(window.location.href);
+    url.searchParams.delete('project');
+    url.searchParams.delete('section');
+    url.searchParams.set('view', 'rbac');
+    const update = pushHistory ? 'pushState' : 'replaceState';
+    history[update]({ view: 'rbac' }, '', url.pathname + url.search);
+    void initRbacManagement(rbacView);
+    scrollToTop();
+  }
+
+  async function showDetailView(login, { pushHistory = true } = {}) {
+    const fromGrid = pushHistory ? history.state?.view === 'grid' : history.state?.fromGrid === true;
     const alreadyOpen = activeLogin && String(activeLogin.id) === String(login.id)
       && projectEnvironment(activeLogin.environment) === projectEnvironment(login.environment);
     if (!alreadyOpen && !(await confirmProductionProject(login.environment))) {
@@ -1320,6 +1394,13 @@ export function initAccessControlPage(container) {
     activeLogin = login;
     activeFeatures = featuresForLogin(login);
     activeLanguages = [];
+    activeSplats = [];
+    activeMatterports = [];
+    activeNavmeshes = [];
+    renderSplatList();
+    renderMatterportList();
+    renderNavmeshList();
+    if (matterportUrlInput) matterportUrlInput.value = '';
     hideAllViews();
     shellEl?.classList.add('hidden');
     detailView.classList.remove('hidden');
@@ -1421,28 +1502,19 @@ export function initAccessControlPage(container) {
     });
 
     renderSwitches();
+    updateFeatureStatusChip();
     syncLanguagePanelVisibility();
     if (splatPoiLabel) splatPoiLabel.textContent = String(login.poi_type ?? 'poi_type');
     if (matterportPoiLabel) matterportPoiLabel.textContent = String(login.poi_type ?? 'poi_type');
     if (navmeshPoiLabel) navmeshPoiLabel.textContent = String(login.poi_type ?? 'poi_type');
-    loadActiveSplats().catch((err) => showToast(String(err?.message ?? err), 'error'));
-    loadActiveMatterport().catch((err) => showToast(String(err?.message ?? err), 'error'));
-    loadActiveNavmeshes().catch((err) => showToast(String(err?.message ?? err), 'error'));
-    loadProjectAdminMembers().catch((err) => showToast(String(err?.message ?? err), 'error'));
-    void loadUserLogsFeed(page.querySelector('#access-project-logs'), {
-      poiType: String(login.poi_type ?? ''),
-      global: false,
-    });
-    if (isFeatureEnabled(activeFeatures, 'languages')) {
-      loadActiveLanguages().catch((err) => showToast(String(err?.message ?? err), 'error'));
-    }
-
     const sectionParam = new URLSearchParams(window.location.search).get('section');
     setDetailSection(sectionParam || 'admins', { updateUrl: false });
 
     const url = new URL(window.location.href);
     url.searchParams.set('project', String(login.poi_type ?? ''));
-    history.pushState({ view: 'detail', id: login.id, section: sectionParam || 'admins' }, '', url.pathname + url.search);
+    url.searchParams.delete('view');
+    const update = pushHistory ? 'pushState' : 'replaceState';
+    history[update]({ view: 'detail', id: login.id, section: sectionParam || 'admins', fromGrid }, '', url.pathname + url.search);
     scrollToTop();
   }
 
@@ -1611,8 +1683,10 @@ export function initAccessControlPage(container) {
 
   function updateFeatureStatusChip() {
     const enabled = enabledCount(activeFeatures);
-    const statusChip = detailHero.querySelector('.access-chip--status');
-    if (statusChip) statusChip.textContent = t('accessControl.detail.enabledCount', { enabled, total: ACCESS_UI_FEATURES.length });
+    const label = t('accessControl.detail.enabledCount', { enabled, total: ACCESS_UI_FEATURES.length });
+    for (const chip of [detailHero.querySelector('.access-chip--status'), page.querySelector('#access-app-features-count')]) {
+      if (chip) chip.textContent = label;
+    }
     updateLanguageStatusChip();
   }
 
@@ -1759,7 +1833,8 @@ export function initAccessControlPage(container) {
 
   async function loadActiveSplats() {
     if (!activeLogin) return;
-    const poiType = String(activeLogin.poi_type ?? '').trim();
+    const project = activeLogin;
+    const poiType = String(project.poi_type ?? '').trim();
     if (!poiType) {
       activeSplats = [];
       renderSplatList();
@@ -1772,6 +1847,7 @@ export function initAccessControlPage(container) {
         poiType,
         mediaType: 'splat',
       });
+      if (activeLogin !== project) return;
       activeSplats = Array.isArray(rows) ? rows : [];
       renderSplatList();
       const visibleCount = activeSplats.filter((r) => r.is_active !== false).length;
@@ -1779,6 +1855,7 @@ export function initAccessControlPage(container) {
         t('accessControl.assets.splat.statusCount', { visible: visibleCount, total: activeSplats.length }),
       );
     } catch (err) {
+      if (activeLogin !== project) return;
       activeSplats = [];
       renderSplatList();
       setSplatStatus('');
@@ -1982,7 +2059,8 @@ export function initAccessControlPage(container) {
   async function loadActiveMatterport() {
     scanPreviews = null;
     if (!activeLogin) return;
-    const poiType = String(activeLogin.poi_type ?? '').trim();
+    const project = activeLogin;
+    const poiType = String(project.poi_type ?? '').trim();
     if (!poiType) {
       activeMatterports = [];
       renderMatterportList();
@@ -1990,12 +2068,13 @@ export function initAccessControlPage(container) {
     }
     setMatterportStatus(t('accessControl.assets.space.loadingStatus'));
     try {
-      const rows = await fetchAllMedia({
-        allTypes: true,
-        poiType,
+      const rows = await adminProjectMatterport(project.id, adminCreds()).catch((error) => {
+        if (error.code !== 'PGRST202') throw error;
+        return fetchAllMedia({ poiType, skipOwnership: true });
       });
+      if (activeLogin !== project) return;
       activeMatterports = (Array.isArray(rows) ? rows : []).filter((r) => isMatterportMediaRow(r));
-      const active = activeMatterports.find((r) => r.is_active !== false) || activeMatterports[0];
+      const active = activeMatterports.find((r) => r.is_active !== false);
       if (matterportUrlInput) {
         const sidOnly = active ? parseMatterportModelId(String(active.media_url || '')) : '';
         matterportUrlInput.value = sidOnly || '';
@@ -2007,6 +2086,7 @@ export function initAccessControlPage(container) {
           : t('accessControl.assets.space.statusNone'),
       );
     } catch (err) {
+      if (activeLogin !== project) return;
       activeMatterports = [];
       renderMatterportList();
       setMatterportStatus('');
@@ -2118,47 +2198,21 @@ export function initAccessControlPage(container) {
       showToast(t('accessControl.toast.invalidShowUrl'), 'error');
       return;
     }
-    const normalized = `https://my.matterport.com/show/?m=${sid}`;
     matterportSaving = true;
     matterportSaveBtn.disabled = true;
     setMatterportStatus(t('accessControl.assets.space.savingStatus'));
     try {
-      const existing = activeMatterports[0];
-      if (existing?.id) {
-        await updateMediaRow(existing.id, {
-          media_url: normalized,
-          file_name: sid,
-          label: `3D space ${sid}`,
-          is_active: true,
-          // Keep compatible type until DB migration adds `matterport`
-          media_type: 'model',
-          mime_type: MATTERPORT_MIME,
-        });
-      } else {
-        await insertMediaRow({
-          poi_type: poiType,
-          media_url: normalized,
-          media_type: 'model',
-          mime_type: MATTERPORT_MIME,
-          file_name: sid,
-          label: `3D space ${sid}`,
-          pos_x: 0,
-          pos_y: 0,
-          pos_z: 0,
-          is_active: true,
-        });
-      }
-      // Keep the previous active space available until the replacement is saved.
-      await Promise.all(
-        activeMatterports.slice(1).filter((row) => row.is_active !== false)
-          .map((row) => updateMediaRow(row.id, { is_active: false })),
-      );
+      await adminProjectMatterport(activeLogin.id, adminCreds(), sid);
       await loadActiveMatterport();
       showToast(t('accessControl.toast.spaceLinkSaved', { brand: BRAND_NAME }), 'success');
     } catch (err) {
       console.error('[access-space-map]', err);
-      showToast(String(err?.message ?? err), 'error');
-      setMatterportStatus(t('accessControl.common.saveFailed'));
+      const missingRpc = err?.code === 'PGRST202';
+      const message = missingRpc
+        ? 'This server needs the Matterport settings migration before it can save links. Preview Matterport is available.'
+        : String(err?.message ?? err);
+      showToast(message, 'error');
+      setMatterportStatus(missingRpc ? message : t('accessControl.common.saveFailed'));
     } finally {
       matterportSaving = false;
       matterportSaveBtn.disabled = false;
@@ -2194,7 +2248,8 @@ export function initAccessControlPage(container) {
 
   async function loadActiveNavmeshes() {
     if (!activeLogin) return;
-    const poiType = String(activeLogin.poi_type ?? '').trim();
+    const project = activeLogin;
+    const poiType = String(project.poi_type ?? '').trim();
     if (!poiType) {
       activeNavmeshes = [];
       renderNavmeshList();
@@ -2207,6 +2262,7 @@ export function initAccessControlPage(container) {
         poiType,
         mediaType: 'navmesh',
       });
+      if (activeLogin !== project) return;
       activeNavmeshes = Array.isArray(rows) ? rows : [];
       renderNavmeshList();
       const activeCount = activeNavmeshes.filter((r) => r.is_active !== false).length;
@@ -2218,6 +2274,7 @@ export function initAccessControlPage(container) {
             : t('accessControl.assets.navmesh.statusNone'),
       );
     } catch (err) {
+      if (activeLogin !== project) return;
       activeNavmeshes = [];
       renderNavmeshList();
       setNavmeshStatus('');
@@ -2582,7 +2639,7 @@ export function initAccessControlPage(container) {
     if (projectParam) {
       const match = logins.find((row) => String(row.poi_type).toLowerCase() === projectParam.toLowerCase());
       if (match) {
-        await showDetailView(match);
+        await showDetailView(match, { pushHistory: false });
         return;
       }
     }
@@ -2590,7 +2647,17 @@ export function initAccessControlPage(container) {
       showLogsView();
       return;
     }
+    if (viewParam === 'rbac') {
+      showRbacView();
+      return;
+    }
     showGridView();
+    if (new URLSearchParams(window.location.search).get('action') === 'new-project') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('action');
+      window.history.replaceState(window.history.state, '', url);
+      openProjectDialog();
+    }
   }
 
   function openProjectDialog(login = null) {
@@ -2726,11 +2793,16 @@ export function initAccessControlPage(container) {
       if (button.dataset.projectLayout === 'grid') renderCards();
     });
   });
-  page.querySelector('#access-back-btn').addEventListener('click', () => showGridView());
+  page.querySelector('#access-back-btn').addEventListener('click', () => {
+    if (history.state?.fromGrid) history.back();
+    else showGridView();
+  });
   hudEl?.querySelectorAll('[data-hud]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const dest = btn.dataset.hud;
       if (dest === 'logs') showLogsView();
+      else if (dest === 'rbac' && rbacView.classList.contains('hidden')) showRbacView({ pushHistory: true });
+      else if (dest === 'rbac') return;
       else showGridView();
     });
   });
@@ -2740,6 +2812,11 @@ export function initAccessControlPage(container) {
       const section = btn.dataset.detail;
       if (!section || !activeLogin) return;
       setDetailSection(section);
+    });
+  });
+  detailView.querySelectorAll('[data-asset-section]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (activeLogin && button.getAttribute('aria-pressed') !== 'true') setDetailSection(button.dataset.assetSection);
     });
   });
 
@@ -2970,24 +3047,39 @@ export function initAccessControlPage(container) {
     const btn = form.querySelector('#access-admin-assign-btn');
     btn.disabled = true;
     try {
-      await adminAssignProjectAdmin({
+      const project = activeLogin;
+      const account = await adminAssignProjectAdmin({
         email: creds.email,
         password: creds.password,
-        poiType: String(activeLogin.poi_type ?? ''),
+        poiType: String(project.poi_type ?? ''),
         adminEmail,
         adminPassword,
         displayName: displayName || null,
       });
+      let assignmentError;
+      try {
+        await ensureProjectTeamAssignment(creds, project, account?.account_id, 'admin');
+      } catch (error) {
+        assignmentError = error;
+      }
       logUserActivity({
         action: 'assigned',
         entityType: 'project_admin',
         entityLabel: adminEmail,
         createdEmail: adminEmail,
-        poiType: String(activeLogin.poi_type ?? ''),
+        poiType: String(project.poi_type ?? ''),
       });
-      showToast(t('accessControl.toast.projectAdminAssigned'), 'success');
+      if (assignmentError) {
+        showToast('Project admin login saved. If the user is missing below, assign the account in Assigned users.', 'error');
+      } else {
+        showToast(t('accessControl.toast.projectAdminAssigned'), 'success');
+      }
       form.reset();
-      await loadProjectAdminMembers();
+      if (activeLogin === project) {
+        await loadProjectAdminMembers();
+        const assignments = page.querySelector('#access-assigned-users');
+        if (assignments && activeLogin === project) await initProjectAssignments(assignments, project);
+      }
     } catch (err) {
       showToast(String(err?.message ?? err), 'error');
     } finally {
@@ -3050,6 +3142,17 @@ export function initAccessControlPage(container) {
     splatFileInput.value = '';
     if (!files.length) return;
     await uploadSplatFiles(files);
+  });
+
+  page.querySelector('#access-matterport-preview-btn')?.addEventListener('click', () => {
+    const modelId = parseMatterportModelId(matterportUrlInput?.value || '');
+    if (!modelId) {
+      showToast(t('accessControl.toast.invalidShowUrl'), 'error');
+      return;
+    }
+    const url = new URL('https://my.matterport.com/show/');
+    url.searchParams.set('m', modelId);
+    window.open(url.href, '_blank', 'noopener,noreferrer');
   });
 
   matterportSaveBtn?.addEventListener('click', () => {
@@ -3202,12 +3305,16 @@ export function initAccessControlPage(container) {
       showLogsView();
       return;
     }
+    if (viewParam === 'rbac') {
+      showRbacView();
+      return;
+    }
     if (!projectParam) {
       showGridView();
       return;
     }
     const match = logins.find((row) => String(row.poi_type).toLowerCase() === projectParam.toLowerCase());
-    if (match) showDetailView(match);
+    if (match) void showDetailView(match, { pushHistory: false });
     else showGridView();
   });
 

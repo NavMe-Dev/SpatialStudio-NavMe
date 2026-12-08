@@ -1,6 +1,6 @@
 /**
  * MultiSet REST API base URL.
- * - Development: `/api/multiset` is proxied by Vite to `https://api.multiset.ai`.
+ * - Local development and preview: `/api/multiset` is proxied by Vite to `https://api.multiset.ai`.
  * - Production: use Supabase `multiset-proxy` so the browser never calls api.multiset.ai directly.
  */
 import { resolveSupabaseConfig } from '../config/supabase-defaults.js';
@@ -11,6 +11,10 @@ function trimEnv(value) {
 
 function isSupabaseProxyBase(base) {
   return base.includes('/functions/v1/multiset-proxy');
+}
+
+export function usesLocalMultisetProxy(env = import.meta.env, hostname = globalThis.location?.hostname) {
+  return Boolean(env.DEV) || ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 }
 
 export function resolveMultisetOrigin(env = {}) {
@@ -30,7 +34,7 @@ export function resolveMultisetOrigin(env = {}) {
 export function multisetApiUrl(path, query) {
   const suffix = path.startsWith('/') ? path : `/${path}`;
 
-  if (import.meta.env.DEV) {
+  if (usesLocalMultisetProxy()) {
     let url = `/api/multiset${suffix}`;
     if (query && Object.keys(query).length > 0) {
       const params = new URLSearchParams(query);
