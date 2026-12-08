@@ -142,7 +142,7 @@ import { createBlockPanel } from './ui/block-panel.js';
 import { createStairsPanel } from './ui/stairs-panel.js';
 import { openMediaModal } from './ui/media-modal.js';
 import { createDashboard } from './ui/dashboard.js';
-import { maybeStartProductTour, startProductTour, resetProductTourProgress } from './ui/product-tour.js';
+import { startProductTour, resetProductTourProgress } from './ui/product-tour.js';
 import { setPoiSession, clearPoiSession, getPoiType, getMapCode } from './config/poi-session.js';
 import { clearNavMeshVisualization, showNavMeshVisualization, hideNavMeshVisualization, isNavMeshVisualizationVisible, clearNavMesh, hasNavMesh } from './ar/navigation-mesh.js';
 import { showGlobalHeatmap, clearGlobalHeatmap, clearUserHeatmap } from './ar/nav-heatmap.js';
@@ -1194,39 +1194,6 @@ export function bootEditor(container) {
     });
   });
 
-  function scheduleEditorTour(opts = {}) {
-    if (hasSuperadminSession()) return;
-    const requireMatterport = Boolean(opts.afterMatterport);
-    const startedAt = performance.now();
-    const maxWaitMs = 45000;
-
-    const tryStart = () => {
-      if (hasSuperadminSession()) return;
-      // Never overlay the tour on the Matterport loading cover.
-      if (document.body.classList.contains('matterport-loading')) {
-        if (performance.now() - startedAt < maxWaitMs) {
-          window.setTimeout(tryStart, 200);
-        }
-        return;
-      }
-      if (requireMatterport && !isMatterportMapActive()) {
-        if (performance.now() - startedAt < maxWaitMs) {
-          window.setTimeout(tryStart, 200);
-        }
-        return;
-      }
-      dashboard.openPanel?.('pois');
-      maybeStartProductTour({
-        featureGates,
-        openPanel: (id) => dashboard.openPanel?.(id),
-        // Short beat after Showcase is visible — not tied to mesh download.
-        delayMs: 700,
-      });
-    };
-
-    window.setTimeout(tryStart, 300);
-  }
-
   setOnPoiPickedFromCanvas((index) => {
     dashboard.openPanel('pois');
     // Select + fly (fast on Matterport); never open the edit sidebar on map pick.
@@ -1736,7 +1703,7 @@ export function bootEditor(container) {
     statusBar.show(message, 'error', 'Matterport editing unavailable');
   }
 
-  async function loadMatterportAsMap(statusMessage = t('main.space3d.loading'), loadId = null, opts = {}) {
+  async function loadMatterportAsMap(statusMessage = t('main.space3d.loading'), loadId = null) {
     const url = getActiveMatterportUrl();
     if (!url) return { ok: false, error: t('main.space3d.noLinkSaved') };
     if (loadId != null && !isMapMeshLoadCurrent(loadId)) {
@@ -1765,15 +1732,6 @@ export function bootEditor(container) {
       clearMatterportMap();
       setMatterportMeshCompositor(false);
       return { ok: false, aborted: true };
-    }
-
-    // Showcase is playable — start User guide here (don’t wait for raw mesh download).
-    if ((result?.ok || result?.browsingOnly) && typeof opts.onShowcaseReady === 'function') {
-      try {
-        opts.onShowcaseReady();
-      } catch (err) {
-        console.warn('[tour] onShowcaseReady failed', err);
-      }
     }
 
     // Pin POI names as soon as Showcase is ready — don't wait for the underlay mesh.
@@ -3453,9 +3411,7 @@ export function bootEditor(container) {
       // 3D space Showcase link → map instead of mesh/splat (unless SA forced geometric mesh).
       if (projectUsesMatterportMap() && !getForceGeometricMesh()) {
         if (!isMapMeshLoadCurrent(loadId)) return;
-        const mpResult = await loadMatterportAsMap(t('main.space3d.loading'), loadId, {
-          onShowcaseReady: () => scheduleEditorTour({ afterMatterport: true }),
-        });
+        const mpResult = await loadMatterportAsMap(t('main.space3d.loading'), loadId);
         if (!isMapMeshLoadCurrent(loadId) || mpResult.aborted) return;
 
         applySceneLayers(dashboard.getEditorMode());
@@ -3489,7 +3445,6 @@ export function bootEditor(container) {
         mediaPanel.refresh();
         sceneToolbar.setMode('default');
         dashboard.refreshStats();
-        scheduleEditorTour();
         return;
       }
 
@@ -3531,7 +3486,6 @@ export function bootEditor(container) {
           'success',
         );
         setTimeout(() => statusBar.hide(), 2800);
-        scheduleEditorTour();
         return;
       }
 
@@ -3598,7 +3552,6 @@ export function bootEditor(container) {
         statusBar.show(t('main.mapMesh.rawReadySwitchToTextured'), 'success');
         setTimeout(() => statusBar.hide(), 2800);
       }
-      scheduleEditorTour();
     } catch (err) {
       console.error(err);
       statusBar.show(err.message || t('main.session.error'), 'error');
